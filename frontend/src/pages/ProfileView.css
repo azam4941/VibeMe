@@ -1,0 +1,136 @@
+/* ProfileView.css — public profile screen (UserDetailPage) */
+.pv-page { min-height: 100vh; background: var(--bg); padding-bottom: calc(110px + var(--safe-bottom, 0px)); }
+.pv-error { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 80px 24px; color: var(--text2); text-align: center; }
+
+.pv-gallery-wrap { position: relative; }
+.pv-gallery {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.pv-gallery::-webkit-scrollbar { display: none; }
+.pv-photo {
+  flex: 0 0 100%;
+  scroll-snap-align: center;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  max-height: 72vh;
+  object-fit: cover;
+  background: var(--navy3);
+}
+.pv-photo-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-size: 72px;
+  font-weight: 800;
+  color: var(--purple-light);
+  background: var(--purple-pale);
+}
+.pv-back {
+  position: absolute;
+  top: calc(14px + var(--safe-top, 0px));
+  left: 14px;
+  z-index: 3;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.pv-dots {
+  position: absolute;
+  top: calc(8px + var(--safe-top, 0px));
+  left: 60px;
+  right: 14px;
+  z-index: 2;
+  display: flex;
+  gap: 4px;
+  height: 4px;
+  margin-top: 10px;
+}
+.pv-dot { flex: 1; border-radius: 2px; background: rgba(255, 255, 255, 0.35); }
+.pv-dot.on { background: #fff; }
+
+.pv-body { padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+.pv-self-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--purple-pale);
+  border: 1px solid var(--border);
+  color: var(--purple-light);
+  font-size: 12px;
+  font-weight: 600;
+}
+.pv-name-row { display: flex; align-items: center; gap: 8px; }
+.pv-name-row h1 { font-family: var(--font-display); font-size: 28px; font-weight: 800; color: #fff; margin: 0; }
+.pv-verified { color: var(--teal); flex-shrink: 0; }
+.pv-meta { display: flex; align-items: center; gap: 6px; color: var(--text2); font-size: 14px; }
+.pv-goal {
+  align-self: flex-start;
+  padding: 5px 12px;
+  border-radius: 14px;
+  background: var(--purple-pale);
+  color: var(--purple-light);
+  font-size: 12px;
+  font-weight: 700;
+}
+.pv-section { margin-top: 10px; }
+.pv-section h2 { font-family: var(--font-display); font-size: 15px; color: var(--text3); font-weight: 700; margin: 0 0 6px; letter-spacing: 0.5px; text-transform: uppercase; }
+.pv-section p { margin: 0; color: var(--text2); font-size: 14px; line-height: 1.6; white-space: pre-wrap; }
+.pv-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.pv-tag {
+  padding: 6px 14px;
+  border-radius: 16px;
+  border: 1.5px solid var(--border);
+  background: var(--navy3);
+  color: var(--text2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.pv-safety { display: flex; gap: 22px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border-subtle); }
+.pv-link { display: flex; align-items: center; gap: 6px; background: none; border: none; color: var(--text3); font-size: 12px; font-weight: 600; cursor: pointer; font-family: var(--font-body); }
+.pv-link.danger { color: var(--red); }
+
+.pv-actions {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 480px;
+  z-index: 50;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 24px;
+  padding: 14px 18px calc(16px + var(--safe-bottom, 0px));
+  background: linear-gradient(to top, var(--bg) 60%, rgba(10, 4, 24, 0));
+}
+.pv-actions .btn { padding: 14px 18px; }
+.pv-grow { flex: 1; }
+.pv-round {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 2px solid;
+  background: var(--navy2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.pv-round:disabled { opacity: 0.5; }
+.pv-round.pass { color: var(--red); border-color: var(--red); }
+.pv-round.like { color: var(--teal); border-color: var(--teal); }

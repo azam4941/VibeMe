@@ -143,58 +143,6 @@
   border-color: var(--purple);
 }
 
-/* Toggle row */
-.toggle-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background: var(--navy3);
-  border-radius: 12px;
-  padding: 14px;
-  border: 1px solid var(--border);
-}
-.tr-left .tr-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text1);
-}
-.tr-left .tr-sub {
-  font-size: 10px;
-  color: var(--text3);
-  margin-top: 2px;
-}
-
-/* Price */
-.price-input-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--navy3);
-  border-radius: 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-}
-.price-sym {
-  font-family: var(--font-display);
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--purple);
-}
-.price-inp {
-  flex: 1;
-  font-family: var(--font-display);
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--text1);
-  border: none;
-  outline: none;
-  background: transparent;
-}
-.price-unit {
-  font-size: 11px;
-  color: var(--text3);
-}
-
 .setup-btns-row {
   display: flex;
   gap: 10px;
@@ -272,4 +220,81 @@
   color: var(--teal);
   font-size: 12px;
   font-weight: 600;
+}
+
+/* ───── Dating setup: choice buttons ───── */
+.choice-row { display: flex; gap: 8px; }
+.choice-col { display: flex; flex-direction: column; gap: 8px; }
+.choice-btn {
+  flex: 1;
+  padding: 12px 10px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--navy3);
+  color: var(--text2);
+  font-size: 13px;
+  font-weight: 600;
+  font-family: var(--font-body);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.choice-btn.wide { text-align: left; padding: 14px; }
+.choice-btn:hover { border-color: var(--purple-mid); }
+.choice-btn.sel { background: var(--purple); border-color: var(--purple); color: #fff; }
+.choice-btn:disabled { cursor: not-allowed; opacity: 0.55; }
+.choice-btn.sel:disabled { opacity: 1; }
+
+/* ───── Photo grid ───── */
+.photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.photo-slot {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  border-radius: 12px;
+  background-color: var(--navy3);
+  background-size: cover;
+  background-position: center;
+  border: 1.5px solid var(--border);
+  overflow: hidden;
+}
+.photo-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-style: dashed;
+  border-color: var(--purple-mid);
+  color: var(--purple-light);
+  font-size: 10px;
+  font-weight: 600;
+  font-family: var(--font-body);
+  cursor: pointer;
+}
+.photo-main-badge, .photo-make-main {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 3px 8px;
+  border-radius: 10px;
+  font-size: 9px;
+  font-weight: 700;
+  font-family: var(--font-body);
+  border: none;
+}
+.photo-main-badge { background: var(--purple); color: #fff; }
+.photo-make-main { background: rgba(0, 0, 0, 0.6); color: #fff; cursor: pointer; }
+.photo-remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
 }

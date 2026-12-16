@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CallProvider, useCall } from './context/CallContext';
@@ -12,11 +13,11 @@ import DiscoverPage from './pages/DiscoverPage';
 import ProfilePage from './pages/ProfilePage';
 import ChatPage from './pages/ChatPage';
 import UserDetailPage from './pages/UserDetailPage';
-import SessionPage from './pages/SessionPage';
-import RatingPage from './pages/RatingPage';
-import WalletPage from './pages/WalletPage';
 import NotificationsPage from './pages/NotificationsPage';
-import BookingsPage from './pages/BookingsPage';
+import MatchesPage from './pages/MatchesPage';
+import SubscribePage from './pages/SubscribePage';
+import { isProfileComplete } from './utils/profile';
+import { hasFullAccess } from './utils/subscription';
 import AdminPage from './pages/AdminPage';
 import VideoCallPage from './pages/VideoCallPage';
 import { Phone, PhoneOff, Video } from 'lucide-react';
@@ -28,13 +29,32 @@ function ProtectedRoute({ children }) {
   return isAuthenticated ? children : <Navigate to="/login" />;
 }
 
-/* Redirect to /setup if profile is incomplete (bio-first onboarding) */
+/* Redirect to /setup until the dating profile (gender, 18+ date of birth, preferences, photo) is complete */
 function ProfileGuard({ children }) {
   const { user } = useAuth();
   const location = useLocation();
-  const isProfileComplete = user && user.name && user.name !== 'New User' && user.bio && user.interests && user.interests.length > 0;
-  if (!isProfileComplete && location.pathname !== '/setup') {
+  if (!isProfileComplete(user) && location.pathname !== '/setup') {
     return <Navigate to="/setup" replace />;
+  }
+  return children;
+}
+
+/* Men need an active subscription (women are free): everything except the profile page sits behind the paywall. */
+const OPEN_WITHOUT_SUBSCRIPTION = ['/profile'];
+
+function SubscriptionGate({ children }) {
+  const { user, updateLocalUser } = useAuth();
+  const location = useLocation();
+
+  // The server answered 402 (e.g. the subscription just ran out): trust it over our local copy of the user.
+  useEffect(() => {
+    const onRequired = () => updateLocalUser({ subscriptionExpiresAt: null });
+    window.addEventListener('subscription-required', onRequired);
+    return () => window.removeEventListener('subscription-required', onRequired);
+  });
+
+  if (!hasFullAccess(user) && !OPEN_WITHOUT_SUBSCRIPTION.includes(location.pathname)) {
+    return <Navigate to="/subscribe" replace />;
   }
   return children;
 }
@@ -91,21 +111,20 @@ function AppRoutes() {
         <Route path="/login" element={isAuthenticated ? <Navigate to="/discover" /> : <LoginPage />} />
         <Route path="/setup" element={<ProtectedRoute><ProfileSetupPage /></ProtectedRoute>} />
 
-        <Route path="/" element={<ProtectedRoute><ProfileGuard><Layout /></ProfileGuard></ProtectedRoute>}>
+        <Route path="/subscribe" element={<ProtectedRoute><ProfileGuard><SubscribePage /></ProfileGuard></ProtectedRoute>} />
+
+        <Route path="/" element={<ProtectedRoute><ProfileGuard><SubscriptionGate><Layout /></SubscriptionGate></ProfileGuard></ProtectedRoute>}>
           <Route index element={<Navigate to="/discover" />} />
           <Route path="discover" element={<DiscoverPage />} />
+          <Route path="matches" element={<MatchesPage />} />
           <Route path="profile" element={<ProfilePage />} />
           <Route path="chat" element={<ChatPage />} />
           <Route path="chat/:roomId" element={<ChatPage />} />
-          <Route path="wallet" element={<WalletPage />} />
           <Route path="notifications" element={<NotificationsPage />} />
-          <Route path="bookings" element={<BookingsPage />} />
           <Route path="user/:userId" element={<UserDetailPage />} />
-          <Route path="session/:sessionId" element={<SessionPage />} />
-          <Route path="rating/:sessionId" element={<RatingPage />} />
           <Route path="admin" element={<AdminRoute><AdminPage /></AdminRoute>} />
         </Route>
-        <Route path="/video-call" element={<ProtectedRoute><VideoCallPage /></ProtectedRoute>} />
+        <Route path="/video-call" element={<ProtectedRoute><SubscriptionGate><VideoCallPage /></SubscriptionGate></ProtectedRoute>} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
 

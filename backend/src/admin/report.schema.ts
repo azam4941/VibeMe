@@ -13,7 +13,7 @@ export class Report {
 
   @Prop({
     required: true,
-    enum: ['harassment', 'spam', 'fake_profile', 'inappropriate_content', 'scam', 'other'],
+    enum: ['harassment', 'spam', 'fake_profile', 'inappropriate_content', 'scam', 'underage', 'other'],
   })
   reason: string;
 

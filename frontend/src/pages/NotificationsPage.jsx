@@ -1,16 +1,13 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, CheckCheck, Trash2, MessageSquare, DollarSign, Star, Eye, Calendar, Zap, Phone, PhoneMissed } from 'lucide-react';
+import { Bell, CheckCheck, Trash2, MessageSquare, Heart, Zap, Phone, PhoneMissed } from 'lucide-react';
 import api from '../services/api';
 import socketService from '../services/socket';
 import './NotificationsPage.css';
 
 const typeIcons = {
   new_message: <MessageSquare size={18} />,
-  session_booked: <Calendar size={18} />,
-  payment: <DollarSign size={18} />,
-  reveal_request: <Eye size={18} />,
-  review: <Star size={18} />,
+  match: <Heart size={18} />,
   video_call: <Zap size={18} />,
   incoming_call: <Phone size={18} />,
   missed_call: <PhoneMissed size={18} />,
@@ -19,10 +16,7 @@ const typeIcons = {
 
 const typeColors = {
   new_message: 'var(--purple)',
-  session_booked: 'var(--teal)',
-  payment: 'var(--amber)',
-  reveal_request: 'var(--pink)',
-  review: 'var(--coral)',
+  match: 'var(--pink)',
   video_call: 'var(--teal)',
   incoming_call: 'var(--teal)',
   missed_call: 'var(--red)',
@@ -98,10 +92,7 @@ const NotificationsPage = () => {
     // Navigate based on type
     const routes = {
       new_message: '/chat',
-      session_booked: '/discover',
-      payment: '/wallet',
-      reveal_request: '/chat',
-      review: '/profile',
+      match: '/matches',
       video_call: '/chat',
       incoming_call: '/chat',
       missed_call: '/chat',
@@ -160,7 +151,7 @@ const NotificationsPage = () => {
           <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--text3)' }}>
             <Bell size={40} opacity={0.3} />
             <p style={{ marginTop: '12px', fontSize: '13px' }}>No notifications yet</p>
-            <p style={{ fontSize: '11px', marginTop: '4px' }}>When someone messages you or books a session, you'll see it here!</p>
+            <p style={{ fontSize: '11px', marginTop: '4px' }}>When you match with someone or get a message, you'll see it here!</p>
           </div>
         ) : (
           notifications.map(n => (

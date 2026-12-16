@@ -236,7 +236,11 @@ const ChatPage = () => {
       }
     };
 
-    const handleMessageError = ({ error }) => {
+    const handleMessageError = ({ error, code }) => {
+      if (code === 'SUBSCRIPTION_REQUIRED') {
+        navigate('/subscribe');
+        return;
+      }
       setMessages(prev => {
         const idx = prev.map(m => m._optimistic).lastIndexOf(true);
         if (idx !== -1) {
@@ -267,7 +271,7 @@ const ChatPage = () => {
       socketService._off('message-error', handleMessageError);
       socketService._off('message-sent');
     };
-  }, [userId]);
+  }, [userId, navigate]);
 
   const scrollToBottom = () => {
     setTimeout(() => {
@@ -333,16 +337,6 @@ const ChatPage = () => {
     socketService.emitStopTyping(roomId, userId);
   };
 
-  const requestReveal = async () => {
-    try {
-      const updated = await api.requestReveal(roomId);
-      setActiveRoom(updated);
-    } catch (e) {
-      setSendError(e.message || 'Failed to request reveal');
-      setTimeout(() => setSendError(null), 3000);
-    }
-  };
-
   const handleBlockRoom = async () => {
     if (!window.confirm('Block this conversation?')) return;
     try {
@@ -359,18 +353,10 @@ const ChatPage = () => {
     return pid !== userId?.toString() && pid !== userId;
   });
 
-  const handleReportInChat = async () => {
-    const reason = window.prompt('Reason for reporting this user:');
-    if (!reason) return;
-    try {
-      await api.createReport({ reportedUserId: otherUser?._id, reason, details: 'Reported from chat' });
-      setSendError(null);
-    } catch (err) {
-      setSendError('Failed to submit report: ' + err.message);
-    }
+  // The profile screen has the full report form (reasons must match what the API accepts).
+  const handleReportInChat = () => {
+    if (otherUser?._id) navigate(`/user/${otherUser._id}`);
   };
-
-  const isAnonymous = activeRoom?.isAnonymous;
 
   const handleVoiceCall = async () => {
     if (!otherUser?._id) return;
@@ -395,7 +381,6 @@ const ChatPage = () => {
   if (loading) return <div className="loading-page"><div className="spinner" /></div>;
 
   const isTyping = typingUsers.size > 0;
-  const hasRequestedReveal = activeRoom?.revealRequests?.some(id => id?.toString() === userId?.toString());
 
   const formatTime = (ts) => {
     if (!ts) return '';
@@ -440,7 +425,7 @@ const ChatPage = () => {
               <div className="empty-rooms text-muted text-center pt-24 text-sm">
                 <MessageSquare size={32} opacity={0.3} className="mx-auto mb-12" />
                 <p>No conversations yet.</p>
-                <p>Browse people and start chatting!</p>
+                <p>Match with someone on Discover to start chatting!</p>
               </div>
             ) : (
               rooms.map(room => {
@@ -532,8 +517,6 @@ const ChatPage = () => {
                   <button className="btn btn-icon btn-sm" title="Video Call" onClick={handleVideoCall}>
                     <Video size={16} />
                   </button>
-
-                  {/* Profile/Reveal buttons removed */}
 
                   <div className="relative safety-menu-container">
                     <button className="btn btn-icon btn-sm" onClick={() => setShowSafetyMenu(!showSafetyMenu)}>

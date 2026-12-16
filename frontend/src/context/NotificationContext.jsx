@@ -297,10 +297,7 @@ export const NotificationProvider = ({ children }) => {
       // In-app toast
       const iconMap = {
         new_message: '💬',
-        session_booked: '📅',
-        payment: '💰',
-        reveal_request: '👁️',
-        review: '⭐',
+        match: '💜',
         video_call: '📹',
         incoming_call: '📞',
         system: '🔔',

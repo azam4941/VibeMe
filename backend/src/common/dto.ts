@@ -1,5 +1,6 @@
-import { IsString, IsOptional, IsArray, IsNumber, IsBoolean, IsEnum, Min, Max, MaxLength, MinLength, ArrayMaxSize, ValidateNested } from 'class-validator';
-import { Type } from 'class-transformer';
+import { IsString, IsOptional, IsArray, IsEnum, IsIn, IsDateString, MaxLength, MinLength, ArrayMaxSize, ArrayUnique, Matches } from 'class-validator';
+import { GENDERS, RELATIONSHIP_GOALS, MAX_PHOTOS } from './dating.constants';
+import { SUBSCRIPTION_PLAN_IDS } from './subscription.constants';
 
 // ───── Auth DTOs ─────
 
@@ -29,17 +30,8 @@ export class VerifyFirebaseDto {
 
 // ───── User / Profile DTOs ─────
 
-export class TimeSlotDto {
-  @IsString()
-  @IsEnum(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'])
-  day: string;
-
-  @IsString()
-  startTime: string; // "09:00"
-
-  @IsString()
-  endTime: string; // "17:00"
-}
+/** Photos may be small data-URLs (uploaded from the device), absolute URLs, or app-relative paths. */
+const PHOTO_PATTERN = /^(data:image\/(jpeg|png|webp);base64,|https?:\/\/|\/)/;
 
 export class UpdateProfileDto {
   @IsOptional()
@@ -60,64 +52,45 @@ export class UpdateProfileDto {
   interests?: string[];
 
   @IsOptional()
-  @IsArray()
-  @IsString({ each: true })
-  @ArrayMaxSize(10)
-  findInterests?: string[];
-
-  @IsOptional()
-  @IsArray()
-  @IsString({ each: true })
-  @ArrayMaxSize(10)
-  professionalInterests?: string[];
-
-  @IsOptional()
   @IsString()
   @MaxLength(100)
   location?: string;
 
   @IsOptional()
   @IsString()
-  profilePhoto?: string;
+  @IsIn(GENDERS as unknown as string[])
+  gender?: string;
+
+  /** ISO date, e.g. "1998-04-23". The service enforces 18+. */
+  @IsOptional()
+  @IsDateString()
+  dateOfBirth?: string;
 
   @IsOptional()
-  @IsBoolean()
-  isPhotoLocked?: boolean;
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMaxSize(3)
+  @IsIn(GENDERS as unknown as string[], { each: true })
+  interestedIn?: string[];
+
+  @IsOptional()
+  @IsString()
+  @IsIn(['', ...(RELATIONSHIP_GOALS as unknown as string[])])
+  lookingFor?: string;
+
+  /** Ordered gallery; photos[0] becomes the primary profile photo. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_PHOTOS)
+  @IsString({ each: true })
+  @MaxLength(400000, { each: true })
+  @Matches(PHOTO_PATTERN, { each: true, message: 'each photo must be a jpeg/png/webp data URL, an http(s) URL or an app path' })
+  photos?: string[];
 
   @IsOptional()
   @IsString()
   @IsEnum(['online', 'busy', 'offline'])
   currentStatus?: string;
-
-  @IsOptional()
-  @IsBoolean()
-  rentMode?: boolean;
-
-  @IsOptional()
-  @IsNumber()
-  @Min(0)
-  @Max(100000)
-  pricePerMinute?: number;
-}
-
-export class SetPriceDto {
-  @IsNumber()
-  @Min(0)
-  @Max(100000)
-  pricePerMinute: number;
-}
-
-export class SetAvailabilityDto {
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => TimeSlotDto)
-  @ArrayMaxSize(21) // 3 slots per day max
-  availability: TimeSlotDto[];
-}
-
-export class ToggleRentModeDto {
-  @IsBoolean()
-  rentMode: boolean;
 }
 
 // ───── Discovery DTOs ─────
@@ -129,49 +102,36 @@ export class DiscoverQueryDto {
 
   @IsOptional()
   @IsString()
-  minPrice?: string;
+  minAge?: string;
 
   @IsOptional()
   @IsString()
-  maxPrice?: string;
+  maxAge?: string;
 
   @IsOptional()
   @IsString()
-  minRating?: string;
+  @MaxLength(100)
+  city?: string;
 
   @IsOptional()
   @IsString()
-  @IsEnum(['online', 'busy', 'offline', ''])
-  status?: string;
-
-  @IsOptional()
-  @IsString()
-  search?: string; // name search
-
-  @IsOptional()
-  @IsString()
-  page?: string;
+  @IsIn(['', ...(RELATIONSHIP_GOALS as unknown as string[])])
+  lookingFor?: string;
 
   @IsOptional()
   @IsString()
   limit?: string;
-
-  @IsOptional()
-  @IsString()
-  @IsEnum(['rating', 'price_asc', 'price_desc', 'sessions', ''])
-  sortBy?: string;
 }
 
-// ───── Session / Booking DTOs ─────
+// ───── Matching DTOs ─────
 
-export class CreateSessionDto {
+export class SwipeDto {
   @IsString()
-  renterId: string;
+  userId: string;
 
-  @IsOptional()
   @IsString()
-  @MaxLength(500)
-  notes?: string;
+  @IsIn(['like', 'pass'])
+  action: 'like' | 'pass';
 }
 
 // ───── Chat DTOs ─────
@@ -194,24 +154,26 @@ export class SendMessageDto {
   content: string;
 }
 
-// ───── Review DTOs ─────
+// ───── Subscription DTOs ─────
 
-export class CreateReviewDto {
+export class CreateSubscriptionOrderDto {
   @IsString()
-  targetUserId: string;
+  @IsIn(SUBSCRIPTION_PLAN_IDS)
+  planId: string;
+}
+
+export class VerifySubscriptionPaymentDto {
+  @IsString()
+  @MaxLength(100)
+  razorpayOrderId: string;
 
   @IsString()
-  sessionId: string;
+  @MaxLength(100)
+  razorpayPaymentId: string;
 
-  @IsNumber()
-  @Min(1)
-  @Max(5)
-  rating: number;
-
-  @IsOptional()
   @IsString()
-  @MaxLength(1000)
-  comment?: string;
+  @MaxLength(200)
+  razorpaySignature: string;
 }
 
 // ───── Report / Safety DTOs ─────
@@ -221,7 +183,7 @@ export class ReportUserDto {
   reportedUserId: string;
 
   @IsString()
-  @IsEnum(['harassment', 'spam', 'fake_profile', 'inappropriate_content', 'scam', 'other'])
+  @IsEnum(['harassment', 'spam', 'fake_profile', 'inappropriate_content', 'scam', 'underage', 'other'])
   reason: string;
 
   @IsOptional()

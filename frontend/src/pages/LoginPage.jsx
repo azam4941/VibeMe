@@ -158,7 +158,8 @@ const LoginPage = () => {
             </svg>
           </div>
           <h1 className="splash-logo">Vibe<span>Me</span></h1>
-          <p className="splash-tag">find your person, your vibe</p>
+          <p className="splash-tag">meet people who get your vibe</p>
+          <p className="splash-sub">Swipe. Match. Start a real conversation.</p>
 
           <div className="splash-dots">
             <div className="sdot active" />
@@ -174,7 +175,7 @@ const LoginPage = () => {
           </p>
         </div>
         <div className="splash-footer">
-          <p>By continuing you agree to our Terms & Privacy Policy</p>
+          <p>VibeMe is for adults aged 18 and over. By continuing you confirm you are 18+ and agree to our Terms & Privacy Policy.</p>
         </div>
       </div>
     );
@@ -189,7 +190,7 @@ const LoginPage = () => {
             <ArrowLeft size={20} />
           </div>
           <h1 className="login-title">Welcome to<br /><span>VibeMe</span> 👋</h1>
-          <p className="login-sub">Enter your mobile number to continue</p>
+          <p className="login-sub">Enter your mobile number to find your match</p>
         </div>
         <div className="login-form-card">
           <div id="recaptcha-container"></div>
@@ -216,7 +217,7 @@ const LoginPage = () => {
           </button>
 
           <p className="login-terms">
-            By continuing, you agree to our <span>Terms of Service</span> and <span>Privacy Policy</span>
+            By continuing, you confirm that you are 18 or older and agree to our <span>Terms of Service</span> and <span>Privacy Policy</span>
           </p>
 
 

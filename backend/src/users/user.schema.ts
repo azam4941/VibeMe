@@ -1,22 +1,8 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, Types } from 'mongoose';
+import { GENDERS, RELATIONSHIP_GOALS, MAX_PHOTOS } from '../common/dating.constants';
 
 export type UserDocument = User & Document;
-
-/** Represents a single availability time slot */
-@Schema({ _id: false })
-export class TimeSlot {
-  @Prop({ required: true, enum: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] })
-  day: string;
-
-  @Prop({ required: true })
-  startTime: string; // "09:00"
-
-  @Prop({ required: true })
-  endTime: string; // "17:00"
-}
-
-export const TimeSlotSchema = SchemaFactory.createForClass(TimeSlot);
 
 /** Tracks blocked users for safety */
 @Schema({ _id: false })
@@ -33,24 +19,6 @@ export class BlockedEntry {
 
 export const BlockedEntrySchema = SchemaFactory.createForClass(BlockedEntry);
 
-/** Represents a wallet transaction */
-@Schema({ _id: false })
-export class Transaction {
-  @Prop({ required: true, enum: ['credit', 'debit'] })
-  type: string;
-
-  @Prop({ required: true })
-  amount: number;
-
-  @Prop({ required: true })
-  description: string;
-
-  @Prop({ type: Date, default: Date.now })
-  createdAt: Date;
-}
-
-export const TransactionSchema = SchemaFactory.createForClass(Transaction);
-
 @Schema({ timestamps: true })
 export class User {
   // ───── Identity ─────
@@ -63,24 +31,35 @@ export class User {
   @Prop({ default: '', maxlength: 500 })
   bio: string;
 
+  // ───── Dating profile ─────
+  @Prop({ default: '', enum: ['', ...GENDERS] })
+  gender: string;
+
+  /** Date of birth. Only the derived age is ever shown to other users. */
+  @Prop({ type: Date })
+  dateOfBirth: Date;
+
+  /** Which genders this user wants to see (and be seen by). */
+  @Prop({ type: [{ type: String, enum: GENDERS }], default: [] })
+  interestedIn: string[];
+
+  @Prop({ default: '', enum: ['', ...RELATIONSHIP_GOALS] })
+  lookingFor: string;
+
   @Prop({ type: [String], default: [], validate: { validator: (v: string[]) => v.length <= 10, message: 'Max 10 interests allowed' } })
   interests: string[];
 
-  @Prop({ type: [String], default: [], validate: { validator: (v: string[]) => v.length <= 10, message: 'Max 10 find interests allowed' } })
-  findInterests: string[];
-
-  @Prop({ type: [String], default: [], validate: { validator: (v: string[]) => v.length <= 10, message: 'Max 10 professional interests allowed' } })
-  professionalInterests: string[];
-
+  /** City / area shown on the profile card. */
   @Prop({ default: '' })
   location: string;
 
-  // ───── Profile Photo (locked/unlocked) ─────
+  // ───── Photos ─────
+  /** Primary photo (always equal to photos[0] when photos exist). */
   @Prop({ default: '' })
   profilePhoto: string;
 
-  @Prop({ default: false })
-  isPhotoLocked: boolean; // false = everyone can see
+  @Prop({ type: [String], default: [], validate: { validator: (v: string[]) => v.length <= MAX_PHOTOS, message: `Max ${MAX_PHOTOS} photos allowed` } })
+  photos: string[];
 
   // ───── Verification ─────
   @Prop({ default: false })
@@ -101,6 +80,15 @@ export class User {
   @Prop({ default: '' })
   blockReason: string;
 
+  // ───── Subscription (required for men, free for women; see common/subscription.constants.ts) ─────
+  /** Plan id of the most recent purchase. */
+  @Prop({ default: '' })
+  subscriptionPlan: string;
+
+  /** Access to paid features lasts until this moment. */
+  @Prop({ type: Date })
+  subscriptionExpiresAt: Date;
+
   // ───── Account Status ─────
   @Prop({ default: 'active', enum: ['active', 'paused', 'deleted'] })
   accountStatus: string;
@@ -111,41 +99,8 @@ export class User {
   @Prop({ type: Date })
   deletedAt: Date;
 
-  // ───── Rent Mode ─────
-  @Prop({ default: false })
-  rentMode: boolean;
-
-  @Prop({ default: 0, min: 0 })
-  pricePerMinute: number;
-
-  // ───── Availability (structured time slots) ─────
-  @Prop({ type: [TimeSlotSchema], default: [] })
-  availability: TimeSlot[];
-
   @Prop({ default: 'offline', enum: ['online', 'busy', 'offline'] })
   currentStatus: string;
-
-  // ───── Statistics ─────
-  @Prop({ default: 0, min: 0, max: 5 })
-  rating: number;
-
-  @Prop({ default: 0 })
-  totalRatingsCount: number;
-
-  @Prop({ default: 0 })
-  totalSessions: number;
-
-  @Prop({ default: 0 })
-  totalEarnings: number;
-
-  @Prop({ default: 0 })
-  totalSpent: number;
-
-  @Prop({ default: 0 })
-  balance: number;
-
-  @Prop({ type: [TransactionSchema], default: [] })
-  transactions: Transaction[];
 
   // ───── Safety ─────
   @Prop({ type: [BlockedEntrySchema], default: [] })
@@ -163,9 +118,7 @@ export class User {
 
 export const UserSchema = SchemaFactory.createForClass(User);
 
-// Indexes for performance
-UserSchema.index({ rentMode: 1, isBlocked: 1, currentStatus: 1, accountStatus: 1 });
+// Indexes for the discovery deck
+UserSchema.index({ accountStatus: 1, isBlocked: 1, gender: 1, interestedIn: 1, dateOfBirth: 1 });
+UserSchema.index({ lastActiveAt: -1 });
 UserSchema.index({ interests: 1 });
-UserSchema.index({ pricePerMinute: 1 });
-UserSchema.index({ rating: -1 });
-UserSchema.index({ accountStatus: 1 });

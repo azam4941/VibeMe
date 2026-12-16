@@ -130,3 +130,15 @@
   padding: 14px 16px; display: flex; align-items: center; gap: 12px; cursor: pointer;
 }
 .mp-signout:hover { background: rgba(255,59,93,0.08); }
+
+/* Photo strip (dating profile) */
+.mp-photo-strip { display: flex; gap: 8px; margin-top: 14px; overflow-x: auto; scrollbar-width: none; }
+.mp-photo-strip::-webkit-scrollbar { display: none; }
+.mp-photo-thumb {
+  flex: 0 0 64px;
+  height: 84px;
+  border-radius: 10px;
+  background-size: cover;
+  background-position: center;
+  border: 1.5px solid var(--border);
+}

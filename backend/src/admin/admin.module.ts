@@ -4,13 +4,17 @@ import { AdminService } from './admin.service';
 import { AdminController, ReportController } from './admin.controller';
 import { Report, ReportSchema } from './report.schema';
 import { UsersModule } from '../users/users.module';
-import { BookingModule } from '../booking/booking.module';
+import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
+import { Match, MatchSchema } from '../matching/match.schema';
 
 @Module({
   imports: [
-    MongooseModule.forFeature([{ name: Report.name, schema: ReportSchema }]),
+    MongooseModule.forFeature([
+      { name: Report.name, schema: ReportSchema },
+      { name: Match.name, schema: MatchSchema },
+    ]),
     UsersModule,
-    BookingModule,
+    SubscriptionsModule,
   ],
   controllers: [AdminController, ReportController],
   providers: [AdminService],

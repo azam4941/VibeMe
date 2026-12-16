@@ -1,7 +1,8 @@
-import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { User, UserDocument } from './user.schema';
+import { calculateAge, MIN_AGE, MAX_AGE } from '../common/dating.constants';
 
 @Injectable()
 export class UsersService {
@@ -37,186 +38,72 @@ export class UsersService {
 
   // ───── Profile ─────
 
-  async updateProfile(id: string, updates: Partial<User>): Promise<UserDocument> {
+  async updateProfile(id: string, updates: Record<string, any>): Promise<UserDocument> {
     // Only allow safe fields
     const allowed: Record<string, any> = {};
-    const safeFields = ['name', 'bio', 'interests', 'findInterests', 'professionalInterests', 'location', 'profilePhoto', 'isPhotoLocked', 'currentStatus', 'rentMode', 'pricePerMinute'];
+    const safeFields = ['name', 'bio', 'interests', 'location', 'gender', 'interestedIn', 'lookingFor', 'currentStatus'];
     for (const key of safeFields) {
       if (updates[key] !== undefined) allowed[key] = updates[key];
     }
+
+    // Gender decides whether the account pays for access, so it is locked once chosen. Otherwise a man
+    // whose subscription ran out could simply edit his profile to "woman" and use the app for free.
+    if (updates.gender !== undefined) {
+      const existing = await this.findById(id);
+      if (existing.gender && existing.gender !== updates.gender) {
+        throw new BadRequestException('Gender cannot be changed once it has been set. Contact support if it was a mistake.');
+      }
+    }
+
+    // Age gate: this is an 18+ app, so a date of birth must make the user an adult.
+    if (updates.dateOfBirth !== undefined) {
+      const dob = new Date(updates.dateOfBirth);
+      const age = calculateAge(dob);
+      if (age === null || dob.getTime() > Date.now()) {
+        throw new BadRequestException('Please enter a valid date of birth');
+      }
+      if (age < MIN_AGE) throw new BadRequestException(`You must be at least ${MIN_AGE} years old to use VibeMe`);
+      if (age > MAX_AGE) throw new BadRequestException('Please enter a valid date of birth');
+      allowed.dateOfBirth = dob;
+    }
+
+    // The gallery is the source of truth; the primary photo always mirrors its first entry.
+    if (updates.photos !== undefined) {
+      allowed.photos = updates.photos;
+      allowed.profilePhoto = updates.photos[0] || '';
+    }
+
     return this.update(id, allowed);
   }
 
   /**
-   * Returns a public-safe version of the user profile.
-   * If the viewer is NOT verified, profile photo is hidden when locked.
+   * Public-safe card for the discovery deck and match lists. Never exposes phone number or date of birth.
+   * Only the primary photo is included to keep list responses small.
    */
-  getPublicProfile(user: UserDocument, viewerIsVerified: boolean): Record<string, any> {
-    const showPhoto = !user.isPhotoLocked || viewerIsVerified;
+  toCard(user: UserDocument): Record<string, any> {
     return {
       _id: user._id,
       name: user.name,
+      age: calculateAge(user.dateOfBirth),
+      gender: user.gender,
+      location: user.location,
       bio: user.bio,
       interests: user.interests,
-      findInterests: user.findInterests,
-      professionalInterests: user.professionalInterests,
-      location: user.location,
-      profilePhoto: showPhoto ? user.profilePhoto : '',
-      isPhotoLocked: user.isPhotoLocked,
+      lookingFor: user.lookingFor,
+      profilePhoto: user.profilePhoto,
+      photoCount: user.photos?.length || (user.profilePhoto ? 1 : 0),
       isVerified: user.isVerified,
-      rentMode: user.rentMode,
-      pricePerMinute: user.pricePerMinute,
-      availability: user.availability,
       currentStatus: user.currentStatus,
-      rating: user.rating,
-      totalRatingsCount: user.totalRatingsCount,
-      totalSessions: user.totalSessions,
+      lastActiveAt: user.lastActiveAt,
     };
   }
 
-  // ───── Rent Mode ─────
-
-  async toggleRentMode(id: string, rentMode: boolean): Promise<UserDocument> {
-    const user = await this.findById(id);
-    if (rentMode && user.pricePerMinute < 0) {
-      throw new BadRequestException('Price cannot be negative');
-    }
-    user.rentMode = rentMode;
-    if (rentMode) {
-      user.currentStatus = 'online';
-    }
-    return user.save();
-  }
-
-  async setPrice(id: string, pricePerMinute: number): Promise<UserDocument> {
-    if (pricePerMinute < 0) throw new BadRequestException('Price cannot be negative');
-    return this.update(id, { pricePerMinute } as any);
-  }
-
-  async setAvailability(id: string, availability: any[]): Promise<UserDocument> {
-    // Validate time slots: start < end
-    for (const slot of availability) {
-      if (slot.startTime >= slot.endTime) {
-        throw new BadRequestException(`Invalid time slot: ${slot.day} ${slot.startTime}-${slot.endTime}`);
-      }
-    }
-    return this.update(id, { availability } as any);
-  }
-
-  // ───── Discovery / Search ─────
-
-  async search(filters: {
-    interests?: string[];
-    minPrice?: number;
-    maxPrice?: number;
-    minRating?: number;
-    status?: string;
-    search?: string;
-    sortBy?: string;
-    page?: number;
-    limit?: number;
-  }): Promise<{ users: UserDocument[]; total: number; page: number; totalPages: number }> {
-    const query: any = { isBlocked: { $ne: true }, accountStatus: { $nin: ['paused', 'deleted'] } };
-
-    if (filters.interests && filters.interests.length > 0) {
-      query.interests = { $in: filters.interests };
-    }
-
-    if (filters.minPrice !== undefined || filters.maxPrice !== undefined) {
-      query.pricePerMinute = {};
-      if (filters.minPrice !== undefined) query.pricePerMinute.$gte = filters.minPrice;
-      if (filters.maxPrice !== undefined) query.pricePerMinute.$lte = filters.maxPrice;
-    }
-
-    if (filters.status) {
-      query.currentStatus = filters.status;
-    }
-
-    if (filters.minRating !== undefined) {
-      query.rating = { $gte: filters.minRating };
-    }
-
-    if (filters.search) {
-      query.$or = [
-        { name: { $regex: filters.search, $options: 'i' } },
-        { bio: { $regex: filters.search, $options: 'i' } },
-      ];
-    }
-
-    // Sort
-    let sort: any = { rating: -1 }; // default: best rated
-    if (filters.sortBy === 'price_asc') sort = { pricePerMinute: 1 };
-    else if (filters.sortBy === 'price_desc') sort = { pricePerMinute: -1 };
-    else if (filters.sortBy === 'sessions') sort = { totalSessions: -1 };
-
-    // Pagination
-    const page = Math.max(1, filters.page || 1);
-    const limit = Math.min(50, Math.max(1, filters.limit || 20));
-    const skip = (page - 1) * limit;
-
-    const [users, total] = await Promise.all([
-      this.userModel.find(query).sort(sort).skip(skip).limit(limit).exec(),
-      this.userModel.countDocuments(query),
-    ]);
-
+  /** Full public profile (with the whole photo gallery) for the profile-detail screen. */
+  getPublicProfile(user: UserDocument): Record<string, any> {
     return {
-      users,
-      total,
-      page,
-      totalPages: Math.ceil(total / limit),
+      ...this.toCard(user),
+      photos: user.photos?.length ? user.photos : (user.profilePhoto ? [user.profilePhoto] : []),
     };
-  }
-
-  // ───── Ratings ─────
-
-  async updateRating(userId: string, newRating: number): Promise<void> {
-    const user = await this.findById(userId);
-    const count = user.totalRatingsCount + 1;
-    const avg = ((user.rating * user.totalRatingsCount) + newRating) / count;
-    user.rating = Math.round(avg * 10) / 10;
-    user.totalRatingsCount = count;
-    await user.save();
-  }
-
-  async incrementSessions(userId: string): Promise<void> {
-    await this.userModel.findByIdAndUpdate(userId, { $inc: { totalSessions: 1 } });
-  }
-
-  async addEarnings(userId: string, amount: number, description: string = 'Session earnings'): Promise<void> {
-    await this.userModel.findByIdAndUpdate(userId, { 
-      $inc: { totalEarnings: amount, balance: amount },
-      $push: { transactions: { type: 'credit', amount, description, createdAt: new Date() } }
-    });
-  }
-
-  async addSpending(userId: string, amount: number, description: string = 'Session payment'): Promise<void> {
-    const user = await this.findById(userId);
-    if (user.balance < amount) throw new BadRequestException('Insufficient balance');
-    
-    await this.userModel.findByIdAndUpdate(userId, { 
-      $inc: { totalSpent: amount, balance: -amount },
-      $push: { transactions: { type: 'debit', amount, description, createdAt: new Date() } }
-    });
-  }
-
-  async addFunds(userId: string, amount: number): Promise<UserDocument> {
-    if (amount <= 0) throw new BadRequestException('Amount must be positive');
-    return this.userModel.findByIdAndUpdate(userId, {
-      $inc: { balance: amount },
-      $push: { transactions: { type: 'credit', amount, description: 'Added funds to wallet', createdAt: new Date() } }
-    }, { new: true });
-  }
-
-  async withdrawFunds(userId: string, amount: number): Promise<UserDocument> {
-    const user = await this.findById(userId);
-    if (amount <= 0) throw new BadRequestException('Amount must be positive');
-    if (user.balance < amount) throw new BadRequestException('Insufficient balance');
-    
-    await this.userModel.findByIdAndUpdate(userId, {
-      $inc: { balance: -amount },
-      $push: { transactions: { type: 'debit', amount, description: 'Withdrawal from wallet', createdAt: new Date() } }
-    });
-    return this.findById(userId);
   }
 
   // ───── Safety: Block/Report ─────
@@ -293,14 +180,14 @@ export class UsersService {
   }
 
   async getStats(): Promise<any> {
-    const [total, verified, renters, blocked, online] = await Promise.all([
+    const [total, verified, blocked, online, subscribers] = await Promise.all([
       this.userModel.countDocuments(),
       this.userModel.countDocuments({ isVerified: true }),
-      this.userModel.countDocuments({ rentMode: true }),
       this.userModel.countDocuments({ isBlocked: true }),
       this.userModel.countDocuments({ currentStatus: 'online' }),
+      this.userModel.countDocuments({ subscriptionExpiresAt: { $gt: new Date() } }),
     ]);
-    return { total, verified, renters, blocked, online };
+    return { total, verified, blocked, online, subscribers };
   }
 
   // ───── Account Pause / Delete ─────
@@ -310,7 +197,6 @@ export class UsersService {
     user.accountStatus = 'paused';
     user.pausedAt = new Date();
     user.currentStatus = 'offline';
-    user.rentMode = false;
     return user.save();
   }
 
@@ -332,12 +218,14 @@ export class UsersService {
     user.name = 'Deleted User';
     user.bio = '';
     user.profilePhoto = '';
+    user.photos = [];
     user.interests = [];
-    user.findInterests = [];
-    user.professionalInterests = [];
     user.location = '';
+    user.gender = '';
+    user.dateOfBirth = undefined;
+    user.interestedIn = [];
+    user.lookingFor = '';
     user.currentStatus = 'offline';
-    user.rentMode = false;
     await user.save();
     return { message: 'Account deleted successfully' };
   }

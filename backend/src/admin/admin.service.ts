@@ -3,31 +3,35 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Report, ReportDocument } from './report.schema';
 import { UsersService } from '../users/users.service';
-import { BookingService } from '../booking/booking.service';
+import { Match, MatchDocument } from '../matching/match.schema';
+import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 
 @Injectable()
 export class AdminService {
   constructor(
     @InjectModel(Report.name) private reportModel: Model<ReportDocument>,
     private usersService: UsersService,
-    private bookingService: BookingService,
+    @InjectModel(Match.name) private matchModel: Model<MatchDocument>,
+    private subscriptionsService: SubscriptionsService,
   ) {}
 
   // ───── Dashboard ─────
 
   async getDashboardStats() {
-    const [userStats, pendingReports, totalReports, totalSessions] = await Promise.all([
+    const [userStats, pendingReports, totalReports, totalMatches, revenue] = await Promise.all([
       this.usersService.getStats(),
       this.reportModel.countDocuments({ status: 'pending' }),
       this.reportModel.countDocuments(),
-      this.bookingService.getAllSessions().then(s => s.length),
+      this.matchModel.countDocuments({ isActive: true }),
+      this.subscriptionsService.getRevenueStats(),
     ]);
 
     return {
       ...userStats,
+      ...revenue,
       pendingReports,
       totalReports,
-      totalSessions,
+      totalMatches,
     };
   }
 
@@ -102,11 +106,5 @@ export class AdminService {
     const report = await this.reportModel.findByIdAndUpdate(reportId, update, { new: true });
     if (!report) throw new NotFoundException('Report not found');
     return report;
-  }
-
-  // ───── Sessions (admin view) ─────
-
-  async getAllSessions() {
-    return this.bookingService.getAllSessions();
   }
 }

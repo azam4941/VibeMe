@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Message, MessageDocument, ChatRoom, ChatRoomDocument } from './chat.schema';
 import { UsersService } from '../users/users.service';
+import { Match, MatchDocument, makePairKey } from '../matching/match.schema';
 import { ModerationService } from '../common/moderation.service';
 
 @Injectable()
@@ -10,11 +11,18 @@ export class ChatService {
   constructor(
     @InjectModel(Message.name) private messageModel: Model<MessageDocument>,
     @InjectModel(ChatRoom.name) private chatRoomModel: Model<ChatRoomDocument>,
+    @InjectModel(Match.name) private matchModel: Model<MatchDocument>,
     private usersService: UsersService,
     private moderationService: ModerationService,
   ) {}
 
   // ───── Rooms ─────
+
+  /** Chatting is only allowed between people who have matched (and have not unmatched). */
+  async assertMatched(userId1: string, userId2: string): Promise<void> {
+    const match = await this.matchModel.findOne({ pairKey: makePairKey(userId1, userId2), isActive: true });
+    if (!match) throw new ForbiddenException('You can only chat with people you have matched with');
+  }
 
   async getOrCreateRoom(userId1: string, userId2: string): Promise<ChatRoomDocument> {
     if (userId1 === userId2) {
@@ -43,7 +51,7 @@ export class ChatService {
 
     const room = await this.chatRoomModel.create({
       participants: [new Types.ObjectId(userId1), new Types.ObjectId(userId2)],
-      isAnonymous: true,
+      isAnonymous: false,
     });
 
     return this.chatRoomModel
@@ -150,34 +158,6 @@ export class ChatService {
       .limit(safeLimit)
       .populate('senderId', 'name profilePhoto')
       .exec();
-  }
-
-  // ───── Identity Reveal ─────
-
-  async requestReveal(roomId: string, userId: string): Promise<ChatRoomDocument> {
-    const room = await this.chatRoomModel.findById(roomId);
-    if (!room) throw new NotFoundException('Room not found');
-
-    if (room.identityRevealed) {
-      throw new BadRequestException('Identities are already revealed');
-    }
-
-    const isParticipant = room.participants.some(p => p.toString() === userId);
-    if (!isParticipant) throw new ForbiddenException('You are not in this chat room');
-
-    const userObjId = new Types.ObjectId(userId);
-
-    if (!room.revealRequests.some(id => id.equals(userObjId))) {
-      room.revealRequests.push(userObjId);
-    }
-
-    // Both participants requested → reveal identities
-    if (room.revealRequests.length >= 2) {
-      room.isAnonymous = false;
-      room.identityRevealed = true;
-    }
-
-    return room.save();
   }
 
   // ───── Read Receipts ─────

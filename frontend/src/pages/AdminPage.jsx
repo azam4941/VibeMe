@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Users, AlertTriangle, Activity, ShieldBan, ShieldCheck, 
-  CheckCircle, RefreshCw, BarChart, UserX, Clock
+  CheckCircle, RefreshCw, BarChart, UserX, Clock, IndianRupee, Crown
 } from 'lucide-react';
 import './AdminPage.css';
 import api from '../services/api';
@@ -129,22 +129,22 @@ const AdminPage = () => {
                 <div className="stat-card glass">
                   <div className="stat-icon-wrap primary"><Users size={24} /></div>
                   <div className="stat-info">
-                    <span className="stat-val">{stats.totalUsers}</span>
+                    <span className="stat-val">{stats.total}</span>
                     <span className="stat-label">Total Users</span>
                   </div>
                 </div>
                 <div className="stat-card glass">
                   <div className="stat-icon-wrap accent"><ShieldCheck size={24} /></div>
                   <div className="stat-info">
-                    <span className="stat-val">{stats.verifiedUsers}</span>
+                    <span className="stat-val">{stats.verified}</span>
                     <span className="stat-label">Verified</span>
                   </div>
                 </div>
                 <div className="stat-card glass">
                   <div className="stat-icon-wrap hot"><Activity size={24} /></div>
                   <div className="stat-info">
-                    <span className="stat-val">{stats.totalSessions}</span>
-                    <span className="stat-label">Total Sessions</span>
+                    <span className="stat-val">{stats.totalMatches}</span>
+                    <span className="stat-label">Active Matches</span>
                   </div>
                 </div>
                 <div className="stat-card glass">
@@ -152,6 +152,27 @@ const AdminPage = () => {
                   <div className="stat-info">
                     <span className="stat-val">{stats.pendingReports}</span>
                     <span className="stat-label">Pending Reports</span>
+                  </div>
+                </div>
+                <div className="stat-card glass">
+                  <div className="stat-icon-wrap accent"><Crown size={24} /></div>
+                  <div className="stat-info">
+                    <span className="stat-val">{stats.subscribers ?? 0}</span>
+                    <span className="stat-label">Active Subscribers</span>
+                  </div>
+                </div>
+                <div className="stat-card glass">
+                  <div className="stat-icon-wrap primary"><IndianRupee size={24} /></div>
+                  <div className="stat-info">
+                    <span className="stat-val">₹{(stats.revenueLast30Days ?? 0).toLocaleString('en-IN')}</span>
+                    <span className="stat-label">Revenue (30 days)</span>
+                  </div>
+                </div>
+                <div className="stat-card glass">
+                  <div className="stat-icon-wrap hot"><IndianRupee size={24} /></div>
+                  <div className="stat-info">
+                    <span className="stat-val">₹{(stats.totalRevenue ?? 0).toLocaleString('en-IN')}</span>
+                    <span className="stat-label">Total Revenue ({stats.totalPayments ?? 0} payments)</span>
                   </div>
                 </div>
               </motion.div>
@@ -170,7 +191,7 @@ const AdminPage = () => {
                     <tr>
                       <th>User</th>
                       <th>Phone</th>
-                      <th>Mode</th>
+                      <th>Gender</th>
                       <th>Status</th>
                       <th>Actions</th>
                     </tr>
@@ -186,10 +207,10 @@ const AdminPage = () => {
                         </td>
                         <td className="text-muted">{u.phoneNumber}</td>
                         <td>
-                          {u.rentMode ? (
-                            <span className="badge badge-primary">Renter</span>
+                          {u.gender ? (
+                            <span className="badge badge-primary">{u.gender}</span>
                           ) : (
-                            <span className="badge badge-secondary">Buyer</span>
+                            <span className="badge badge-secondary">Incomplete</span>
                           )}
                         </td>
                         <td>
@@ -289,7 +310,7 @@ const AdminPage = () => {
                 className="verifications-container glass p-24"
               >
                 <h3>Pending Identity Verifications</h3>
-                <p className="text-muted text-sm mb-24">Review government IDs and verify users to keep RentMe safe and compliant.</p>
+                <p className="text-muted text-sm mb-24">Review government IDs and verify users to keep VibeMe safe and compliant.</p>
                 
                 {verifications.length === 0 ? (
                   <div className="empty-state card glass">

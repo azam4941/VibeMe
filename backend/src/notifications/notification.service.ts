@@ -104,43 +104,13 @@ export class NotificationService {
     );
   }
 
-  async notifySessionBooked(renterId: string, duration: number) {
-    return this.create(
-      renterId,
-      'session_booked',
-      'New Booking Request!',
-      `Someone wants a ${duration} min session`,
-      { screen: 'Session' },
-    );
-  }
-
-  async notifyPaymentReceived(userId: string, amount: number) {
+  async notifyMatch(userId: string, otherName: string, roomId: string) {
     return this.create(
       userId,
-      'payment',
-      'Payment Received',
-      `₹${amount} added to your wallet`,
-      { screen: 'Wallet' },
-    );
-  }
-
-  async notifyRevealRequest(receiverId: string) {
-    return this.create(
-      receiverId,
-      'reveal_request',
-      'Identity Reveal Request',
-      'Someone wants to reveal identity. Do you agree?',
-      { screen: 'Chat' },
-    );
-  }
-
-  async notifyNewReview(userId: string, rating: number) {
-    return this.create(
-      userId,
-      'review',
-      `New ${rating}★ Review!`,
-      'Someone left you a review',
-      { screen: 'Profile' },
+      'match',
+      "It's a match!",
+      `You and ${otherName} liked each other. Say hi!`,
+      { screen: 'Matches', roomId },
     );
   }
 

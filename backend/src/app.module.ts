@@ -9,11 +9,10 @@ import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { DiscoveryModule } from './discovery/discovery.module';
 import { ChatModule } from './chat/chat.module';
-import { BookingModule } from './booking/booking.module';
-import { RatingsModule } from './ratings/ratings.module';
+import { MatchingModule } from './matching/matching.module';
 import { AdminModule } from './admin/admin.module';
-import { PaymentsModule } from './payments/payments.module';
 import { NotificationsModule } from './notifications/notification.module';
+import { SubscriptionsModule } from './subscriptions/subscriptions.module';
 
 @Module({
   imports: [
@@ -42,11 +41,10 @@ import { NotificationsModule } from './notifications/notification.module';
     UsersModule,
     DiscoveryModule,
     ChatModule,
-    BookingModule,
-    RatingsModule,
+    MatchingModule,
     AdminModule,
-    PaymentsModule,
     NotificationsModule,
+    SubscriptionsModule,
   ],
   providers: [
     // Apply rate limiting globally

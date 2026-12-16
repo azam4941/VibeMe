@@ -23,6 +23,8 @@ lerna-debug.log*
 .env.phone
 .env.tunnel
 .env.development
+*.env
+!.env.example
 
 # Editor directories and files
 .vscode/*

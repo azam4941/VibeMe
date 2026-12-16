@@ -14,6 +14,10 @@ import { Model } from 'mongoose';
 import { ChatService } from './chat.service';
 import { NotificationService } from '../notifications/notification.service';
 import { Message, MessageDocument } from './chat.schema';
+import { JwtService } from '@nestjs/jwt';
+import { UsersService } from '../users/users.service';
+import { hasFullAccess } from '../common/subscription.constants';
+import { SUBSCRIPTION_REQUIRED } from '../common/subscription.guard';
 
 @WebSocketGateway({
   cors: {
@@ -32,11 +36,45 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   constructor(
     private chatService: ChatService,
     private notificationService: NotificationService,
+    private jwtService: JwtService,
+    private usersService: UsersService,
     @InjectModel(Message.name) private messageModel: Model<MessageDocument>,
   ) {}
 
   handleConnection(client: Socket) {
     console.log(`🔌 Client connected: ${client.id}`);
+
+    // Remember who this socket really belongs to (from the login token), so paid actions never have to
+    // trust the user id the client claims in an event payload.
+    const token = client.handshake?.auth?.token;
+    if (typeof token === 'string' && token) {
+      try {
+        const payload = this.jwtService.verify(token);
+        client.data.userId = payload.userId;
+      } catch {
+        // Invalid/expired token: the socket stays anonymous and paid actions are refused below.
+      }
+    }
+  }
+
+  /**
+   * Gate for paid actions (sending messages, placing calls). Returns null when `claimedUserId` is the
+   * signed-in user behind this socket and they may use paid features, otherwise the error to send back.
+   */
+  private async checkPaidAction(client: Socket, claimedUserId: string): Promise<{ code: string; error: string } | null> {
+    const authedId = client.data?.userId;
+    if (!authedId || authedId !== claimedUserId) {
+      return { code: 'UNAUTHENTICATED', error: 'Please sign in again to continue.' };
+    }
+    try {
+      const user = await this.usersService.findById(authedId);
+      if (!hasFullAccess(user)) {
+        return { code: SUBSCRIPTION_REQUIRED, error: 'Subscribe to send messages and make calls.' };
+      }
+    } catch {
+      return { code: 'UNAUTHENTICATED', error: 'Please sign in again to continue.' };
+    }
+    return null;
   }
 
   handleDisconnect(client: Socket) {
@@ -99,6 +137,12 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       if (!data?.roomId || !data?.senderId || !data?.receiverId || !data?.content) {
         console.error('❌ Missing required fields:', data);
         client.emit('message-error', { error: 'Missing required fields' });
+        return;
+      }
+
+      const denied = await this.checkPaidAction(client, data.senderId);
+      if (denied) {
+        client.emit('message-error', denied);
         return;
       }
 
@@ -194,35 +238,10 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     this.server.to(data.roomId).emit('messages-read', { roomId: data.roomId, userId: data.userId });
   }
 
-  @SubscribeMessage('request-reveal')
-  async handleRequestReveal(
-    @ConnectedSocket() client: Socket,
-    @MessageBody() data: { roomId: string; userId: string },
-  ) {
-    try {
-      if (!data?.roomId || !data?.userId) return;
-      const room = await this.chatService.requestReveal(data.roomId, data.userId);
-
-      if (room.identityRevealed) {
-        this.server.to(data.roomId).emit('identity-revealed', {
-          roomId: data.roomId,
-          participants: room.participants,
-        });
-      } else {
-        this.server.to(data.roomId).emit('reveal-requested', {
-          roomId: data.roomId,
-          requestedBy: data.userId,
-        });
-      }
-    } catch (error) {
-      client.emit('message-error', { error: error.message });
-    }
-  }
-
   // ─── WebRTC Signaling ───
 
   @SubscribeMessage('call-user')
-  handleCallUser(
+  async handleCallUser(
     @ConnectedSocket() client: Socket,
     @MessageBody() data: {
       to: string;
@@ -234,6 +253,13 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   ) {
     if (!data?.to || !data?.from || !data?.offer) {
       console.log('📞 call-user: missing data fields', { to: !!data?.to, from: !!data?.from, offer: !!data?.offer });
+      return;
+    }
+
+    const denied = await this.checkPaidAction(client, data.from);
+    if (denied) {
+      console.log(`📞 call-user refused for ${data.from}: ${denied.code}`);
+      client.emit('call-unavailable', { to: data.to, ...denied });
       return;
     }
 

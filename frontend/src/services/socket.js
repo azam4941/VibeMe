@@ -37,6 +37,8 @@ class SocketService {
       reconnectionDelay: 1000,
       reconnectionDelayMax: 5000,
       timeout: 20000,
+      // Sent on every (re)connect so the server knows who this socket belongs to.
+      auth: (cb) => cb({ token: localStorage.getItem('ct_token') }),
     });
 
     this.socket.on('connect', () => {
@@ -175,11 +177,6 @@ class SocketService {
   onMessagesRead(callback) { this._on('messages-read', callback); }
   onMessageError(callback) { this._on('message-error', callback); }
 
-  requestReveal(roomId, userId) {
-    this.socket?.emit('request-reveal', { roomId, userId });
-  }
-  onRevealRequested(callback) { this._on('reveal-requested', callback); }
-  onIdentityRevealed(callback) { this._on('identity-revealed', callback); }
 
   // ─── WebRTC Call Signaling ───
 

@@ -49,11 +49,6 @@ export class AdminController {
   ) {
     return this.adminService.updateReport(id, dto.status, dto.adminNote || '', req.user.userId);
   }
-
-  @Get('sessions')
-  async getSessions() {
-    return this.adminService.getAllSessions();
-  }
 }
 
 // ═══════ Report endpoint (accessible by all authenticated users) ═══════

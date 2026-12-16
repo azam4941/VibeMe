@@ -77,7 +77,14 @@ class ApiService {
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({ message: 'Request failed' }));
-      throw new Error(err.message || `Error ${res.status}`);
+      const error = new Error(err.message || `Error ${res.status}`);
+      error.status = res.status;
+      error.code = err.code;
+      if (res.status === 402 && err.code === 'SUBSCRIPTION_REQUIRED') {
+        // The server says this account has no active subscription (e.g. it just expired).
+        window.dispatchEvent(new CustomEvent('subscription-required'));
+      }
+      throw error;
     }
 
     return res.json();
@@ -117,27 +124,6 @@ class ApiService {
     });
   }
 
-  setRentMode(rentMode) {
-    return this.request('/users/me/rent-mode', {
-      method: 'PUT',
-      body: JSON.stringify({ rentMode }),
-    });
-  }
-
-  setPrice(pricePerMinute) {
-    return this.request('/users/me/price', {
-      method: 'PUT',
-      body: JSON.stringify({ pricePerMinute }),
-    });
-  }
-
-  setAvailability(availability) {
-    return this.request('/users/me/availability', {
-      method: 'PUT',
-      body: JSON.stringify({ availability }),
-    });
-  }
-
   requestVerification(idPhotoUrl) {
     return this.request('/users/me/verify-request', {
       method: 'PUT',
@@ -170,22 +156,35 @@ class ApiService {
     return this.request(`/users/${id}`);
   }
 
-  // Discovery
+  // Discovery (the swipe deck) and matching
   discover(filters = {}) {
     const params = new URLSearchParams();
+    if (filters.minAge) params.set('minAge', filters.minAge);
+    if (filters.maxAge) params.set('maxAge', filters.maxAge);
+    if (filters.city) params.set('city', filters.city);
+    if (filters.lookingFor) params.set('lookingFor', filters.lookingFor);
     if (filters.interests) params.set('interests', typeof filters.interests === 'string' ? filters.interests : filters.interests.join(','));
-    if (filters.minPrice) params.set('minPrice', filters.minPrice);
-    if (filters.maxPrice) params.set('maxPrice', filters.maxPrice);
-    if (filters.status) params.set('status', filters.status);
-    if (filters.minRating) params.set('minRating', filters.minRating);
-    if (filters.search) params.set('search', filters.search);
-    if (filters.sortBy) params.set('sortBy', filters.sortBy);
-    if (filters.page) params.set('page', filters.page);
+    if (filters.limit) params.set('limit', filters.limit);
     return this.request(`/discover?${params.toString()}`);
   }
 
   getInterests() {
     return this.request('/discover/interests');
+  }
+
+  swipe(userId, action) {
+    return this.request('/matches/swipe', {
+      method: 'POST',
+      body: JSON.stringify({ userId, action }),
+    });
+  }
+
+  getMatches() {
+    return this.request('/matches');
+  }
+
+  unmatch(matchId) {
+    return this.request(`/matches/${matchId}`, { method: 'DELETE' });
   }
 
   // Chat
@@ -208,10 +207,6 @@ class ApiService {
     return this.request(`/chat/rooms/${roomId}/messages?limit=${limit}&skip=${skip}`);
   }
 
-  requestReveal(roomId) {
-    return this.request(`/chat/rooms/${roomId}/reveal`, { method: 'POST' });
-  }
-
   markAsRead(roomId) {
     return this.request(`/chat/rooms/${roomId}/read`, { method: 'POST' });
   }
@@ -222,60 +217,6 @@ class ApiService {
 
   blockChatRoom(roomId) {
     return this.request(`/chat/rooms/${roomId}/block`, { method: 'PUT' });
-  }
-
-  // Sessions (Bookings)
-  createSession(renterId, notes) {
-    return this.request('/sessions', {
-      method: 'POST',
-      body: JSON.stringify({ renterId, notes }),
-    });
-  }
-
-  acceptSession(id) {
-    return this.request(`/sessions/${id}/accept`, { method: 'PUT' });
-  }
-
-  startSession(id) {
-    return this.request(`/sessions/${id}/start`, { method: 'PUT' });
-  }
-
-  endSession(id, reason) {
-    return this.request(`/sessions/${id}/end`, {
-      method: 'PUT',
-      body: JSON.stringify({ reason }),
-    });
-  }
-
-  cancelSession(id, reason) {
-    return this.request(`/sessions/${id}/cancel`, {
-      method: 'PUT',
-      body: JSON.stringify({ reason }),
-    });
-  }
-
-  getMySessions(role = 'buyer') {
-    return this.request(`/sessions/my?role=${role}`);
-  }
-
-  getSession(id) {
-    return this.request(`/sessions/${id}`);
-  }
-
-  // Reviews
-  createReview(data) {
-    return this.request('/reviews', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
-  }
-
-  getUserReviews(userId) {
-    return this.request(`/reviews/user/${userId}`);
-  }
-
-  getSessionReviews(sessionId) {
-    return this.request(`/reviews/session/${sessionId}`);
   }
 
   // Admin
@@ -317,29 +258,6 @@ class ApiService {
     });
   }
 
-  getAdminSessions() {
-    return this.request('/admin/sessions');
-  }
-
-  // Wallet
-  getWallet() {
-    return this.request('/users/me/wallet');
-  }
-
-  addFunds(amount) {
-    return this.request('/users/me/wallet/add', {
-      method: 'POST',
-      body: JSON.stringify({ amount }),
-    });
-  }
-
-  withdrawFunds(amount) {
-    return this.request('/users/me/wallet/withdraw', {
-      method: 'POST',
-      body: JSON.stringify({ amount }),
-    });
-  }
-
   // Report a user
   createReport(data) {
     return this.request('/reports', {
@@ -367,6 +285,25 @@ class ApiService {
 
   deleteNotif(id) {
     return this.request(`/notifications/${id}`, { method: 'DELETE' });
+  }
+
+  // Subscriptions (required for men, free for women)
+  getSubscriptionStatus() {
+    return this.request('/subscriptions/status');
+  }
+
+  createSubscriptionOrder(planId) {
+    return this.request('/subscriptions/order', {
+      method: 'POST',
+      body: JSON.stringify({ planId }),
+    });
+  }
+
+  verifySubscriptionPayment({ razorpayOrderId, razorpayPaymentId, razorpaySignature }) {
+    return this.request('/subscriptions/verify', {
+      method: 'POST',
+      body: JSON.stringify({ razorpayOrderId, razorpayPaymentId, razorpaySignature }),
+    });
   }
 
   // Account Management

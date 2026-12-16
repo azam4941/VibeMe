@@ -13,6 +13,15 @@ services:
         generateValue: true
       - key: NODE_ENV
         value: production
+      # Razorpay credentials for subscription payments. Enter the values in the Render dashboard;
+      # `sync: false` keeps them out of this file. Use rzp_test_ keys until you go live.
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      # Secret you choose when creating the webhook in the Razorpay dashboard (not the API key secret).
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
 
   - type: web
     name: vibeme-frontend

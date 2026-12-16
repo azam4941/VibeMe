@@ -73,7 +73,7 @@ const AccountSettingsModal = ({ isOpen, onClose, onPause, onResume, onDelete, is
             </div>
             <h3 className="asm-danger-title">Are you sure?</h3>
             <p className="asm-danger-text">
-              This will permanently delete your account, including all your chats, sessions, and wallet balance. This cannot be undone.
+              This will permanently delete your account, including your profile, photos, matches and chats. This cannot be undone.
             </p>
             <div className="asm-danger-input-group">
               <label className="ig-label">TYPE "DELETE" TO CONFIRM</label>

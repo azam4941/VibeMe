@@ -1,58 +1,42 @@
 import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
-import { UsersService } from '../users/users.service';
+import { DiscoveryService } from './discovery.service';
 import { JwtAuthGuard } from '../common/jwt-auth.guard';
+import { SubscriptionGuard } from '../common/subscription.guard';
 import { DiscoverQueryDto } from '../common/dto';
+import { INTEREST_OPTIONS, GENDERS, RELATIONSHIP_GOALS } from '../common/dating.constants';
 
 @Controller('discover')
-// @UseGuards(JwtAuthGuard) // Disabled for testing without valid token
+@UseGuards(JwtAuthGuard)
 export class DiscoveryController {
-  constructor(private readonly usersService: UsersService) {}
+  constructor(private readonly discoveryService: DiscoveryService) {}
 
   /**
    * GET /api/discover
-   * Returns paginated list of users in Rent Mode, with filtering and sorting.
-   * Only Rent Mode users appear in the marketplace.
+   * Next batch of profiles to swipe on, filtered by the viewer's preferences (and optional age/city/goal).
    */
   @Get()
+  @UseGuards(SubscriptionGuard)
   async discover(@Query() query: DiscoverQueryDto, @Req() req) {
-    const filters: any = {};
-
-    if (query.interests) {
-      filters.interests = query.interests.split(',').map(i => i.trim()).filter(Boolean);
-    }
-    if (query.minPrice) filters.minPrice = parseFloat(query.minPrice);
-    if (query.maxPrice) filters.maxPrice = parseFloat(query.maxPrice);
-    if (query.minRating) filters.minRating = parseFloat(query.minRating);
-    if (query.status) filters.status = query.status;
-    if (query.search) filters.search = query.search;
-    if (query.sortBy) filters.sortBy = query.sortBy;
-    if (query.page) filters.page = parseInt(query.page, 10);
-    if (query.limit) filters.limit = parseInt(query.limit, 10);
-
-    const result = await this.usersService.search(filters);
-    const viewerIsVerified = req?.user?.isVerified || false;
-
-    // Apply photo visibility rules on each user
-    return {
-      users: result.users.map(u => this.usersService.getPublicProfile(u, viewerIsVerified)),
-      total: result.total,
-      page: result.page,
-      totalPages: result.totalPages,
-    };
+    const num = (v?: string) => (v !== undefined && v !== '' && !isNaN(Number(v)) ? Number(v) : undefined);
+    return this.discoveryService.getDeck(req.user.userId, {
+      minAge: num(query.minAge),
+      maxAge: num(query.maxAge),
+      city: query.city,
+      lookingFor: query.lookingFor || undefined,
+      interests: query.interests ? query.interests.split(',').map(i => i.trim()).filter(Boolean) : undefined,
+      limit: num(query.limit),
+    });
   }
 
-  /**
-   * GET /api/discover/interests
-   * Returns popular interests aggregated from all active renters.
-   */
+  /** GET /api/discover/interests - interest options for profile setup and filters */
   @Get('interests')
-  async getPopularInterests() {
-    const predefined = [
-      'Technology', 'Music', 'Art', 'Sports', 'Travel', 'Cooking',
-      'Photography', 'Gaming', 'Reading', 'Fitness', 'Business',
-      'Design', 'Writing', 'Science', 'Movies', 'Languages',
-      'Meditation', 'Fashion', 'Education', 'Finance',
-    ];
-    return predefined;
+  async getInterests() {
+    return INTEREST_OPTIONS;
+  }
+
+  /** GET /api/discover/options - option lists used by the profile forms */
+  @Get('options')
+  async getOptions() {
+    return { genders: GENDERS, lookingFor: RELATIONSHIP_GOALS, interests: INTEREST_OPTIONS };
   }
 }

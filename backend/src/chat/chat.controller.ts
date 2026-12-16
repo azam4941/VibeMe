@@ -1,6 +1,7 @@
 import { Controller, Get, Post, Param, Body, Req, UseGuards, Query, Put } from '@nestjs/common';
 import { ChatService } from './chat.service';
 import { JwtAuthGuard } from '../common/jwt-auth.guard';
+import { SubscriptionGuard } from '../common/subscription.guard';
 import { CreateRoomDto } from '../common/dto';
 
 @Controller('chat')
@@ -9,21 +10,26 @@ export class ChatController {
   constructor(private readonly chatService: ChatService) {}
 
   @Get('rooms')
+  @UseGuards(SubscriptionGuard)
   async getRooms(@Req() req) {
     return this.chatService.getUserRooms(req.user.userId);
   }
 
   @Post('rooms')
+  @UseGuards(SubscriptionGuard)
   async createRoom(@Req() req, @Body() dto: CreateRoomDto) {
+    await this.chatService.assertMatched(req.user.userId, dto.userId);
     return this.chatService.getOrCreateRoom(req.user.userId, dto.userId);
   }
 
   @Get('rooms/:roomId')
+  @UseGuards(SubscriptionGuard)
   async getRoom(@Param('roomId') roomId: string, @Req() req) {
     return this.chatService.getRoomById(roomId, req.user.userId);
   }
 
   @Get('rooms/:roomId/messages')
+  @UseGuards(SubscriptionGuard)
   async getMessages(
     @Param('roomId') roomId: string,
     @Query('limit') limit?: string,
@@ -34,11 +40,6 @@ export class ChatController {
       limit ? Number(limit) : 50,
       skip ? Number(skip) : 0,
     );
-  }
-
-  @Post('rooms/:roomId/reveal')
-  async requestReveal(@Param('roomId') roomId: string, @Req() req) {
-    return this.chatService.requestReveal(roomId, req.user.userId);
   }
 
   @Post('rooms/:roomId/read')

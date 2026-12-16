@@ -1,371 +1,214 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { 
-  Star, MessageCircle, Clock, ShieldCheck, Video,
-  MapPin, CheckCircle, Info, CalendarClock, ChevronLeft, Flag, Ban 
+import {
+  MessageCircle, Video, MapPin, BadgeCheck, Info, ChevronLeft, Flag, Ban, Heart, X,
 } from 'lucide-react';
 import './UserDetailPage.css';
+import './ProfileView.css';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { useAlert } from '../context/AlertContext';
 import { useCall } from '../context/CallContext';
+import { goalLabel, REPORT_REASONS, getInitials } from '../utils/profile';
 
 const UserDetailPage = () => {
   const { userId } = useParams();
   const navigate = useNavigate();
   const { user: currentUser } = useAuth();
+  const { showAlert } = useAlert();
   const { initiateCall } = useCall();
-  
+
   const [profile, setProfile] = useState(null);
-  const [reviews, setReviews] = useState([]);
+  const [match, setMatch] = useState(null); // set when the viewer is already matched with this person
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [isBooking, setIsBooking] = useState(false);
-  const [isReporting, setIsReporting] = useState(false);
-  const [reportReason, setReportReason] = useState('');
+  const [acting, setActing] = useState(false);
+  const [photoIndex, setPhotoIndex] = useState(0);
   const [showReportModal, setShowReportModal] = useState(false);
+  const [reportReason, setReportReason] = useState('');
+  const [isReporting, setIsReporting] = useState(false);
+  const galleryRef = useRef(null);
+
+  const isSelf = currentUser?._id === userId;
 
   useEffect(() => {
-    fetchUserDetails();
-  }, [userId]);
-
-  const fetchUserDetails = async () => {
-    try {
+    let cancelled = false;
+    (async () => {
       setLoading(true);
-      const [userRes, reviewsRes] = await Promise.all([
-        api.getUserById(userId),
-        api.getUserReviews(userId)
-      ]);
-      setProfile(userRes);
-      setReviews(reviewsRes);
-    } catch (err) {
-      setError('Failed to load user profile');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleStartChat = async () => {
-    try {
-      const room = await api.createChatRoom(userId);
-      const rid = room?._id ?? room?.id;
-      if (!rid) {
-        alert('Could not open chat: invalid room from server.');
-        return;
+      setError(null);
+      try {
+        const res = await api.getUserById(userId);
+        if (res?.error) throw new Error(res.error);
+        if (!cancelled) setProfile(res);
+        if (!isSelf) {
+          const matches = await api.getMatches().catch(() => []);
+          if (!cancelled) setMatch(matches.find((m) => m.user._id === userId) || null);
+        }
+      } catch (err) {
+        if (!cancelled) setError(err.message === 'User not available' ? 'This profile is not available.' : 'Failed to load profile');
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-      navigate(`/chat/${rid}`, { state: { room } });
+    })();
+    return () => { cancelled = true; };
+  }, [userId, isSelf]);
+
+  const handleSwipe = async (action) => {
+    if (acting) return;
+    setActing(true);
+    try {
+      const res = await api.swipe(userId, action);
+      if (res.matched) {
+        showAlert(`It's a match with ${profile.name}!`, 'success');
+        navigate(res.match?.roomId ? `/chat/${res.match.roomId}` : '/matches');
+      } else if (action === 'like') {
+        showAlert(`You liked ${profile.name}. We'll let you know if they like you back.`, 'success');
+        navigate(-1);
+      } else {
+        navigate(-1);
+      }
     } catch (err) {
-      alert('Failed to start chat: ' + err.message);
+      showAlert(err.message || 'Something went wrong', 'error');
+    } finally {
+      setActing(false);
     }
   };
 
-  const handleBookSession = async () => {
-    if (!profile.rentMode) return alert('This user is not accepting bookings.');
-    setIsBooking(true);
-    try {
-      await api.createSession(userId, 'Booking request from profile');
-      alert('Booking request sent successfully!');
-      navigate('/bookings');
-    } catch (err) {
-      alert('Booking failed: ' + err.message);
-    } finally {
-      setIsBooking(false);
-    }
-  };
+  const handleMessage = () => navigate(match?.roomId ? `/chat/${match.roomId}` : '/matches');
 
   const handleReportUser = async () => {
-    if (!reportReason.trim()) return alert('Please provide a reason for reporting.');
+    if (!reportReason) return;
     setIsReporting(true);
     try {
-      await api.createReport({
-        reportedUserId: userId,
-        reason: reportReason,
-        details: 'User reported from profile page'
-      });
-      alert('Report submitted successfully. Our safety team will review it.');
+      await api.createReport({ reportedUserId: userId, reason: reportReason, details: 'Reported from profile page' });
+      showAlert('Report submitted. Our safety team will review it.', 'success');
       setShowReportModal(false);
       setReportReason('');
     } catch (err) {
-      alert('Failed to submit report: ' + err.message);
+      showAlert('Failed to submit report: ' + err.message, 'error');
     } finally {
       setIsReporting(false);
     }
   };
 
   const handleBlockUser = async () => {
-    if (!window.confirm('Are you sure you want to block this user? You will not be able to message them or see their profile.')) return;
+    if (!window.confirm('Block this person? You will no longer see each other and any chat will close.')) return;
     try {
       await api.blockUser(userId, 'Blocked from profile page');
-      alert('User blocked successfully.');
+      if (match) await api.unmatch(match.matchId).catch(() => {});
+      showAlert('User blocked.', 'success');
       navigate('/discover');
     } catch (err) {
-      alert('Failed to block user: ' + err.message);
+      showAlert('Failed to block user: ' + err.message, 'error');
     }
   };
 
-  if (loading) return <div className="loading-page"><div className="spinner" /></div>;
-  if (error || !profile) return <div className="error-state">{error || 'User not found'}</div>;
+  const onGalleryScroll = (e) => {
+    const el = e.currentTarget;
+    setPhotoIndex(Math.round(el.scrollLeft / el.clientWidth));
+  };
 
-  const isVerifiedViewer = currentUser?.isVerified;
-  const isSelf = currentUser?._id === profile._id;
+  if (loading) return <div className="loading-page"><div className="spinner" /></div>;
+  if (error || !profile) {
+    return (
+      <div className="pv-error">
+        <p>{error || 'User not found'}</p>
+        <button className="btn btn-secondary btn-sm" onClick={() => navigate(-1)}>Go back</button>
+      </div>
+    );
+  }
+
+  const photos = profile.photos?.length ? profile.photos : (profile.profilePhoto ? [profile.profilePhoto] : []);
 
   return (
-    <div className="user-detail-container pb-24">
-      <div className="detail-hero">
-        <button className="back-btn glass" onClick={() => navigate(-1)}>
-          <ChevronLeft /> Back
-        </button>
-        
-        <div className="hero-gradient" />
-        
-        <div className="hero-content container">
-          {isSelf && (
-            <div style={{ 
-              background: 'rgba(123,47,255,0.2)', 
-              color: 'var(--purple-light)', 
-              padding: '8px 16px', 
-              textAlign: 'center', 
-              borderRadius: '12px', 
-              marginBottom: '24px',
-              border: '1px solid rgba(123,47,255,0.4)',
-              fontWeight: 500
-            }}>
-              <Info size={16} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '6px' }} />
-              You are previewing your public profile
+    <div className="pv-page">
+      <div className="pv-gallery-wrap">
+        <button className="pv-back" onClick={() => navigate(-1)} aria-label="Back"><ChevronLeft size={22} /></button>
+
+        {photos.length > 1 && (
+          <div className="pv-dots">
+            {photos.map((_, i) => <span key={i} className={`pv-dot ${i === photoIndex ? 'on' : ''}`} />)}
+          </div>
+        )}
+
+        <div className="pv-gallery" ref={galleryRef} onScroll={onGalleryScroll}>
+          {photos.length === 0 ? (
+            <div className="pv-photo pv-photo-fallback">{getInitials(profile.name)}</div>
+          ) : photos.map((src, i) => (
+            <img key={i} src={src} alt={`${profile.name} ${i + 1}`} className="pv-photo" />
+          ))}
+        </div>
+      </div>
+
+      <div className="pv-body">
+        {isSelf && (
+          <div className="pv-self-banner"><Info size={15} /> This is how others see your profile</div>
+        )}
+
+        <div className="pv-name-row">
+          <h1>{profile.name}{profile.age ? `, ${profile.age}` : ''}</h1>
+          {profile.isVerified && <BadgeCheck size={24} className="pv-verified" />}
+        </div>
+        {profile.location && <div className="pv-meta"><MapPin size={14} /> {profile.location}</div>}
+        {profile.lookingFor && <div className="pv-goal">Looking for: {goalLabel(profile.lookingFor)}</div>}
+
+        <section className="pv-section">
+          <h2>About</h2>
+          <p>{profile.bio || 'No bio yet.'}</p>
+        </section>
+
+        {profile.interests?.length > 0 && (
+          <section className="pv-section">
+            <h2>Interests</h2>
+            <div className="pv-tags">
+              {profile.interests.map((i) => <span key={i} className="pv-tag">{i}</span>)}
             </div>
+          </section>
+        )}
+
+        {!isSelf && (
+          <div className="pv-safety">
+            <button className="pv-link" onClick={() => setShowReportModal(true)}><Flag size={15} /> Report</button>
+            <button className="pv-link danger" onClick={handleBlockUser}><Ban size={15} /> Block</button>
+          </div>
+        )}
+      </div>
+
+      {/* Sticky action bar */}
+      {!isSelf && (
+        <div className="pv-actions">
+          {match ? (
+            <>
+              <button className="btn btn-secondary" onClick={() => initiateCall(profile._id, profile.name, 'video')}>
+                <Video size={18} />
+              </button>
+              <button className="btn btn-primary pv-grow" onClick={handleMessage}>
+                <MessageCircle size={18} /> Send message
+              </button>
+            </>
+          ) : (
+            <>
+              <button className="pv-round pass" onClick={() => handleSwipe('pass')} disabled={acting} aria-label="Pass"><X size={28} /></button>
+              <button className="pv-round like" onClick={() => handleSwipe('like')} disabled={acting} aria-label="Like"><Heart size={28} /></button>
+            </>
           )}
-          <motion.div 
-            className="hero-avatar-wrapper"
-            initial={{ scale: 0.8, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ type: "spring", bounce: 0.5 }}
-          >
-            <img 
-              src={profile.profilePhoto || `https://avatar.iran.liara.run/public?username=${profile.name}`} 
-              alt={profile.name}
-              className={`hero-avatar ${profile.isPhotoLocked && !isVerifiedViewer ? 'blurred' : ''}`}
-            />
-            {profile.isVerified && (
-              <div className="hero-verified-badge" title="Trusted & Verified Member">
-                <CheckCircle size={20} />
-              </div>
-            )}
-          </motion.div>
-
-          <motion.div 
-            className="hero-info"
-            initial={{ y: 20, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            transition={{ delay: 0.1 }}
-          >
-            <h1 className="hero-name">
-              {profile.name}
-              {profile.isVerified && <CheckCircle size={24} className="verified-icon-inline" fill="var(--primary-500)" color="white" />}
-            </h1>
-            
-            <div className="hero-stats">
-              <div className="stat-pill">
-                <Star className="stat-icon star" size={16} />
-                <span>{profile.rating?.toFixed(1) || '0.0'} ({reviews.length} reviews)</span>
-              </div>
-              <div className="stat-pill">
-                <ShieldCheck className="stat-icon" size={16} />
-                <span>{profile.isVerified ? 'Verified Identity' : 'Basic Profile'}</span>
-              </div>
-            </div>
-          </motion.div>
         </div>
-      </div>
-
-      <div className="container mt-neg">
-        <div className="detail-grid">
-          <div className="detail-main">
-            <motion.section 
-              className="card glass about-section"
-              initial={{ y: 20, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              transition={{ delay: 0.2 }}
-            >
-              <h2>About</h2>
-              <p className="bio-text">{profile.bio || "No bio provided."}</p>
-              
-              <h3 className="section-subtitle mt-24">Interests & Expertise</h3>
-              <div className="tags">
-                {profile.interests?.length > 0 ? (
-                  profile.interests.map(i => <span key={i} className="tag">{i}</span>)
-                ) : (
-                  <span className="text-muted text-sm">No general interests listed</span>
-                )}
-              </div>
-
-              {profile.findInterests?.length > 0 && (
-                <>
-                  <h3 className="section-subtitle mt-24">Looking For</h3>
-                  <div className="tags">
-                    {profile.findInterests.map(i => <span key={i} className="tag tag-accent">{i}</span>)}
-                  </div>
-                </>
-              )}
-
-              {profile.professionalInterests?.length > 0 && (
-                <>
-                  <h3 className="section-subtitle mt-24">Professional Goals</h3>
-                  <div className="tags">
-                    {profile.professionalInterests.map(i => <span key={i} className="tag tag-success">{i}</span>)}
-                  </div>
-                </>
-              )}
-            </motion.section>
-
-
-            <motion.section 
-              className="mt-24"
-              initial={{ y: 20, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              transition={{ delay: 0.3 }}
-            >
-              <h2>Recent Reviews</h2>
-              <div className="reviews-list">
-                {reviews.length === 0 ? (
-                  <div className="empty-reviews card glass">
-                    <Star size={32} opacity={0.2} />
-                    <p>No reviews yet.</p>
-                  </div>
-                ) : (
-                  reviews.map(review => (
-                    <div key={review._id} className="review-card glass">
-                      <div className="review-header">
-                        <div className="reviewer-info">
-                          <img src={review.reviewerId.profilePhoto || `https://avatar.iran.liara.run/public?username=${review.reviewerId.name}`} alt="Reviewer" className="avatar avatar-sm" />
-                          <span className="reviewer-name">{review.reviewerId.name}</span>
-                        </div>
-                        <div className="stars">
-                          {[1,2,3,4,5].map(s => (
-                            <Star key={s} size={14} fill={s <= review.rating ? '#f97316' : 'none'} color={s <= review.rating ? '#f97316' : 'var(--text-muted)'} />
-                          ))}
-                        </div>
-                      </div>
-                      <p className="review-comment">{review.comment}</p>
-                    </div>
-                  ))
-                )}
-              </div>
-            </motion.section>
-          </div>
-
-          <div className="detail-sidebar">
-            <motion.div 
-              className="booking-card card sticky-top"
-              initial={{ x: 20, opacity: 0 }}
-              animate={{ x: 0, opacity: 1 }}
-              transition={{ delay: 0.4 }}
-            >
-              {profile.rentMode ? (
-                <>
-                  <div className="price-display">
-                    {profile.pricePerMinute === 0 ? (
-                      <span className="free-price-tag">FREE SESSION</span>
-                    ) : (
-                      <>
-                        <span className="currency">₹</span>
-                        <span className="amount">{profile.pricePerMinute}</span>
-                        <span className="unit">/ min</span>
-                      </>
-                    )}
-                  </div>
-                  
-                  <div className="availability-box">
-                    <h4 className="flex items-center gap-2"><CalendarClock size={16} /> Weekly Availability</h4>
-                    {profile.availability?.length > 0 ? (
-                      <ul className="availability-list">
-                        {profile.availability.map((slot, i) => (
-                          <li key={i}>
-                            <span className="day">{slot.day}</span>
-                            <span className="time">{slot.startTime} - {slot.endTime}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="text-muted text-sm mt-8">No specific hours set.</p>
-                    )}
-                  </div>
-
-                  {!isSelf && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '24px' }}>
-                      <button 
-                        className="btn btn-primary w-full"
-                        onClick={handleBookSession}
-                        disabled={isBooking}
-                      >
-                        <Clock size={18} /> {isBooking ? 'Requesting...' : 'Request Session'}
-                      </button>
-                      <button 
-                        className="btn btn-secondary w-full"
-                        onClick={() => initiateCall(profile._id, profile.name, 'video')}
-                      >
-                        <Video size={18} /> Start Video Call
-                      </button>
-                    </div>
-                  )}
-                </>
-              ) : (
-                <div className="not-renting-msg">
-                  <Info size={40} className="mb-12" opacity={0.5} />
-                  <h3>Not Offering Time</h3>
-                  <p>This user is currently using the platform to find people.</p>
-                </div>
-              )}
-
-              {!isSelf && (
-                <>
-                  <div className="divider" />
-                  <button className="btn btn-secondary w-full mb-12" onClick={handleStartChat}>
-                    <MessageCircle size={18} /> Send Message
-                  </button>
-                  <div className="safety-actions">
-                    <button className="btn btn-outline w-full mb-12" onClick={() => setShowReportModal(true)}>
-                      <Flag size={18} /> Report User
-                    </button>
-                    <button className="btn btn-ghost w-full danger" onClick={handleBlockUser}>
-                      <Ban size={18} /> Block User
-                    </button>
-                  </div>
-                </>
-              )}
-            </motion.div>
-          </div>
-        </div>
-      </div>
+      )}
 
       {/* Report Modal */}
       {showReportModal && (
         <div className="modal-overlay" onClick={() => setShowReportModal(false)}>
-          <div className="modal-content glass" onClick={e => e.stopPropagation()}>
+          <div className="modal-content glass" onClick={(e) => e.stopPropagation()}>
             <h3>Report {profile.name}</h3>
-            <p className="text-muted text-sm mb-16">Please let us know why you are reporting this user. This helps us keep VibeMe safe.</p>
-            
-            <select 
-              className="input mb-12"
-              value={reportReason}
-              onChange={e => setReportReason(e.target.value)}
-            >
+            <p className="text-muted text-sm mb-16">Tell us what's wrong. Reports are confidential and help keep VibeMe safe.</p>
+            <select className="input mb-12" value={reportReason} onChange={(e) => setReportReason(e.target.value)}>
               <option value="">Select a reason...</option>
-              <option value="Inappropriate Profile">Inappropriate Profile</option>
-              <option value="Harassment">Harassment</option>
-              <option value="Scam/Fraud">Scam/Fraud</option>
-              <option value="Adult/Escort Services">Adult/Escort Services</option>
-              <option value="Underage User">Underage User</option>
-              <option value="Other">Other</option>
+              {REPORT_REASONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
             </select>
-
             <div className="modal-actions mt-16">
               <button className="btn btn-ghost" onClick={() => setShowReportModal(false)}>Cancel</button>
-              <button 
-                className="btn btn-primary" 
-                onClick={handleReportUser}
-                disabled={isReporting || !reportReason}
-              >
-                {isReporting ? 'Submitting...' : 'Submit Report'}
+              <button className="btn btn-primary" onClick={handleReportUser} disabled={isReporting || !reportReason}>
+                {isReporting ? 'Submitting...' : 'Submit report'}
               </button>
             </div>
           </div>
@@ -376,4 +219,3 @@ const UserDetailPage = () => {
 };
 
 export default UserDetailPage;
-
