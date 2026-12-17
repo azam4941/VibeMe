@@ -15,6 +15,8 @@ export const COLLECTIONS = {
   userPhotos: 'userPhotos',
   /** One document per phone number (hashed). Creating it is what makes a phone number unique. */
   phoneIndex: 'phoneIndex',
+  /** Same idea for e-mail addresses (Google sign-in): one document per lower-cased address, hashed. */
+  emailIndex: 'emailIndex',
   swipes: 'swipes',
   matches: 'matches',
   chatRooms: 'chatRooms',

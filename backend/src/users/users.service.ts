@@ -62,6 +62,11 @@ export class UsersService {
     return user || null;
   }
 
+  async findByEmail(email: string): Promise<UserDoc | null> {
+    const [user] = await this.users.findWhere([['email', '==', email.trim().toLowerCase()]], { limit: 1 });
+    return user || null;
+  }
+
   async findById(id: string): Promise<UserDoc> {
     if (!isValidId(id)) throw new BadRequestException('Invalid user ID');
     const user = await this.users.get(id);
@@ -75,32 +80,37 @@ export class UsersService {
   }
 
   /**
-   * Create a user. A phone number can only belong to one user: the phone-number document is created in the same
-   * transaction as the user, and Firestore refuses to create it twice. If two requests race for the same number,
-   * the loser simply gets the user the winner created.
+   * Create a user. A phone number (or an e-mail address) can only belong to one user: its index document is
+   * created in the same transaction as the user, and Firestore refuses to create it twice. If two requests race
+   * for the same identity, the loser simply gets the user the winner created.
    */
   async create(data: Partial<User>): Promise<UserDoc> {
-    const phone = data.phoneNumber;
-    if (!phone) throw new BadRequestException('Phone number is required');
+    const phone = data.phoneNumber || undefined;
+    const email = data.email ? data.email.trim().toLowerCase() : undefined;
+    if (!phone && !email) throw new BadRequestException('A phone number or an e-mail address is required');
     this.validate(data);
 
     const id = this.users.newId();
     const now = new Date();
     const body: Record<string, any> = { ...USER_DEFAULTS, lastActiveAt: now, ...data, createdAt: now, updatedAt: now };
+    if (email) body.email = email;
     for (const k of Object.keys(body)) if (body[k] === undefined) delete body[k];
 
     const db = this.fs.db;
     const userRef = this.users.doc(id);
-    const phoneRef = db.collection(COLLECTIONS.phoneIndex).doc(sha256(phone));
+    const indexRefs = [
+      phone && db.collection(COLLECTIONS.phoneIndex).doc(sha256(phone)),
+      email && db.collection(COLLECTIONS.emailIndex).doc(sha256(email)),
+    ].filter(Boolean) as FirebaseFirestore.DocumentReference[];
     try {
       await db.runTransaction(async (tx) => {
-        if ((await tx.get(phoneRef)).exists) throw new FsAlreadyExistsError(phoneRef.path);
-        tx.create(phoneRef, { userId: id, createdAt: now });
+        for (const ref of indexRefs) if ((await tx.get(ref)).exists) throw new FsAlreadyExistsError(ref.path);
+        for (const ref of indexRefs) tx.create(ref, { userId: id, createdAt: now });
         tx.create(userRef, body);
       });
     } catch (e) {
       if (e instanceof FsAlreadyExistsError) {
-        const existing = await this.findByPhone(phone);
+        const existing = (phone && (await this.findByPhone(phone))) || (email && (await this.findByEmail(email)));
         if (existing) return existing;
       }
       throw e;

@@ -104,8 +104,8 @@ export class AdminService {
 
     return reports.map((r) => ({
       ...r,
-      reportedBy: pick(users.get(r.reportedBy), ['name', 'phoneNumber']),
-      reportedUser: pick(users.get(r.reportedUser), ['name', 'phoneNumber', 'isBlocked', 'reportCount']),
+      reportedBy: pick(users.get(r.reportedBy), ['name', 'phoneNumber', 'email']),
+      reportedUser: pick(users.get(r.reportedUser), ['name', 'phoneNumber', 'email', 'isBlocked', 'reportCount']),
       resolvedBy: r.resolvedBy ? pick(users.get(r.resolvedBy), ['name']) : undefined,
     }));
   }

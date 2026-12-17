@@ -1,7 +1,7 @@
 import { Controller, Post, Body } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
-import { SendOtpDto, VerifyOtpDto, VerifyFirebaseDto } from '../common/dto';
+import { SendOtpDto, VerifyOtpDto, VerifyFirebaseDto, VerifyGoogleDto } from '../common/dto';
 
 @Controller('auth')
 export class AuthController {
@@ -22,5 +22,11 @@ export class AuthController {
   @Post('verify-firebase')
   async verifyFirebase(@Body() dto: VerifyFirebaseDto) {
     return this.authService.verifyFirebaseOtp(dto.idToken);
+  }
+
+  /** Sign in (or sign up) with Google. Body: the Firebase ID token the app got after Google sign-in. */
+  @Post('verify-google')
+  async verifyGoogle(@Body() dto: VerifyGoogleDto) {
+    return this.authService.verifyGoogleLogin(dto.idToken);
   }
 }

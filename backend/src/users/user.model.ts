@@ -9,7 +9,10 @@ export interface BlockedEntry {
 
 export interface User {
   // ───── Identity ─────
-  phoneNumber: string;
+  /** Set for accounts that signed in with a phone number. Accounts created through Google sign-in have none. */
+  phoneNumber?: string;
+  /** Lower-cased. Set for accounts created through Google sign-in; never shown to other users. */
+  email?: string;
   name: string;
   bio: string;
 

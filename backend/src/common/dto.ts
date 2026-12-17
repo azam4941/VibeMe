@@ -28,6 +28,13 @@ export class VerifyFirebaseDto {
   idToken: string;
 }
 
+/** Firebase ID token obtained after the user signed in with Google in the app. */
+export class VerifyGoogleDto {
+  @IsString()
+  @MaxLength(8192)
+  idToken: string;
+}
+
 // ───── User / Profile DTOs ─────
 
 /** Photos may be small data-URLs (uploaded from the device), absolute URLs, or app-relative paths. */

@@ -205,7 +205,7 @@ const AdminPage = () => {
                             <div className="ml-12"><span className="font-semibold">{u.name}</span></div>
                           </div>
                         </td>
-                        <td className="text-muted">{u.phoneNumber}</td>
+                        <td className="text-muted">{u.phoneNumber || u.email}</td>
                         <td>
                           {u.gender ? (
                             <span className="badge badge-primary">{u.gender}</span>
@@ -328,7 +328,7 @@ const AdminPage = () => {
                               <img src={u.profilePhoto || `https://avatar.iran.liara.run/public?username=${u.name}`} alt="User" className="avatar avatar-md" />
                               <div className="ml-16">
                                 <h4 className="font-bold">{u.name}</h4>
-                                <span className="text-xs text-muted">Phone: {u.phoneNumber}</span>
+                                <span className="text-xs text-muted">{u.phoneNumber ? `Phone: ${u.phoneNumber}` : `Email: ${u.email}`}</span>
                               </div>
                             </div>
                             <div className="id-photo-preview mb-16">

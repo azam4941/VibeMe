@@ -63,6 +63,19 @@ export function AuthProvider({ children }) {
     return result;
   };
 
+  const loginWithGoogle = async (idToken) => {
+    const result = await api.verifyGoogle(idToken);
+    api.setToken(result.token);
+    api.setUser(result.user);
+    setUser(result.user);
+    setIsAuthenticated(true);
+
+    socketService.connect();
+    // register is auto-handled by socket on connect
+
+    return result;
+  };
+
   const logout = useCallback(() => {
     api.clearToken();
     setUser(null);
@@ -92,7 +105,7 @@ export function AuthProvider({ children }) {
   return (
     <AuthContext.Provider value={{
       user, setUser, loading, isAuthenticated,
-      login, loginWithFirebase, logout, refreshUser, updateLocalUser
+      login, loginWithFirebase, loginWithGoogle, logout, refreshUser, updateLocalUser
     }}>
       {children}
     </AuthContext.Provider>

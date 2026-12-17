@@ -22,6 +22,8 @@ services:
       # Secret you choose when creating the webhook in the Razorpay dashboard (not the API key secret).
       - key: RAZORPAY_WEBHOOK_SECRET
         sync: false
+      # Do NOT set ALLOW_DEV_OTP here: it makes /auth/send-otp return the login code in the response.
+      # Phone-OTP login in production needs TWILIO_* or FAST2SMS_API_KEY; Google sign-in works without them.
 
   - type: web
     name: vibeme-frontend

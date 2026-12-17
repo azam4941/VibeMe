@@ -288,3 +288,19 @@
   color: var(--text3);
   line-height: 1.6;
 }
+
+/* ── Continue with Google ── */
+.login-divider {
+  display: flex; align-items: center; gap: 12px;
+  margin: 16px 0 12px; color: var(--text-muted, #8b8ba7); font-size: 12px; text-transform: uppercase; letter-spacing: 1px;
+}
+.login-divider::before, .login-divider::after { content: ''; flex: 1; height: 1px; background: rgba(255,255,255,0.12); }
+.google-btn {
+  width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 13px 16px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.18);
+  background: #fff; color: #1f1f1f; font-size: 15px; font-weight: 600; cursor: pointer;
+  transition: opacity .15s, transform .05s;
+}
+.google-btn:hover:not(:disabled) { opacity: .92; }
+.google-btn:active:not(:disabled) { transform: scale(.99); }
+.google-btn:disabled { opacity: .6; cursor: default; }

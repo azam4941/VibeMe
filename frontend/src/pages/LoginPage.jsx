@@ -3,7 +3,8 @@ import { useAuth } from '../context/AuthContext';
 import { useAlert } from '../context/AlertContext';
 import { ArrowLeft, ShieldCheck } from 'lucide-react';
 import { auth } from '../services/firebase';
-import { RecaptchaVerifier, signInWithPhoneNumber } from 'firebase/auth';
+import { RecaptchaVerifier, signInWithPhoneNumber, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
+import { Capacitor } from '@capacitor/core';
 import api from '../services/api';
 import './LoginPage.css';
 
@@ -15,7 +16,10 @@ const LoginPage = () => {
   const [otpTimer, setOtpTimer] = useState(42);
   const [authMode, setAuthMode] = useState(null); // 'firebase' | 'backend'
   const [backendOtp, setBackendOtp] = useState(null); // dev-only: OTP from backend response
-  const { login, loginWithFirebase } = useAuth();
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const { login, loginWithFirebase, loginWithGoogle } = useAuth();
+  // Google's sign-in popup does not work inside the Android WebView; the app needs a native plugin for that.
+  const googleAvailable = !Capacitor.isNativePlatform();
   const { showAlert } = useAlert();
   const otpRefs = useRef([]);
 
@@ -96,6 +100,33 @@ const LoginPage = () => {
       showAlert(backendErr.message || 'Failed to send OTP. Please try again.', 'error');
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Google sign-in through Firebase Authentication; the backend verifies the resulting Firebase ID token.
+  const handleGoogleSignIn = async () => {
+    setGoogleLoading(true);
+    try {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      const result = await signInWithPopup(auth, provider);
+      const idToken = await result.user.getIdToken();
+      await loginWithGoogle(idToken);
+      // The app has its own session now; do not leave a Firebase session behind in the browser.
+      signOut(auth).catch(() => {});
+      showAlert('Logged in successfully!', 'success');
+    } catch (err) {
+      console.error('Google sign-in failed:', err.code || err.message);
+      if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') return;
+      if (err.code === 'auth/popup-blocked') {
+        showAlert('Your browser blocked the Google sign-in window. Please allow pop-ups for this site and try again.', 'warning');
+      } else if (err.code === 'auth/unauthorized-domain') {
+        showAlert('Google sign-in is not enabled for this website address yet.', 'error');
+      } else {
+        showAlert(err.message || 'Google sign-in failed. Please try again.', 'error');
+      }
+    } finally {
+      setGoogleLoading(false);
     }
   };
 
@@ -215,6 +246,26 @@ const LoginPage = () => {
           >
             {loading ? 'Sending...' : 'Send OTP →'}
           </button>
+
+          {googleAvailable && (
+            <>
+              <div className="login-divider"><span>or</span></div>
+              <button
+                type="button"
+                className={`google-btn ${googleLoading ? 'btn-loading' : ''}`}
+                onClick={handleGoogleSignIn}
+                disabled={googleLoading || loading}
+              >
+                <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+                  <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/>
+                  <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/>
+                  <path fill="#FBBC05" d="M10.5 28.7a14.5 14.5 0 0 1 0-9.4l-7.9-6.1a24 24 0 0 0 0 21.6l7.9-6.1z"/>
+                  <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/>
+                </svg>
+                <span>{googleLoading ? 'Signing in...' : 'Continue with Google'}</span>
+              </button>
+            </>
+          )}
 
           <p className="login-terms">
             By continuing, you confirm that you are 18 or older and agree to our <span>Terms of Service</span> and <span>Privacy Policy</span>

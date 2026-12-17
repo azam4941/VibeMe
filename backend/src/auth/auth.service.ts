@@ -1,6 +1,7 @@
-import { Injectable, BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { Injectable, BadRequestException, Logger, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { UsersService } from '../users/users.service';
+import { UserDoc } from '../users/user.model';
 import axios from 'axios';
 import * as twilio from 'twilio';
 import * as admin from 'firebase-admin';
@@ -40,6 +41,8 @@ if (!admin.apps.length) {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   // In-memory OTP store (use Redis in production)
   private otpStore = new Map<string, { otp: string; expiresAt: number; attempts: number }>();
 
@@ -51,15 +54,98 @@ export class AuthService {
     private jwtService: JwtService,
   ) {}
 
+  /**
+   * The fallback OTP (shown in the API response and written to the log when no SMS provider works) lets anyone log
+   * in as any phone number. It is a development aid only, so it is OFF unless ALLOW_DEV_OTP=true is set explicitly.
+   */
+  private get devOtpAllowed(): boolean {
+    return process.env.ALLOW_DEV_OTP === 'true';
+  }
+
+  /**
+   * Last step of every login method: bring back paused/deleted accounts, refuse suspended ones, record the
+   * activity and issue the app's own JWT.
+   */
+  private async completeLogin(user: UserDoc, isNewUser: boolean): Promise<{ token: string; user: any; isNewUser: boolean }> {
+    if (user.accountStatus === 'deleted' || user.accountStatus === 'paused') {
+      const wasDeleted = user.accountStatus === 'deleted';
+      user = await this.usersService.update(user._id.toString(), {
+        accountStatus: 'active',
+        deletedAt: null,
+        pausedAt: null,
+      } as any);
+      if (wasDeleted) {
+        isNewUser = true;
+      }
+    }
+
+    if (user.isBlocked) {
+      throw new UnauthorizedException('Your account has been suspended. Contact support.');
+    }
+
+    await this.usersService.updateLastActive(user._id.toString());
+
+    const payload = {
+      userId: user._id.toString(),
+      phoneNumber: user.phoneNumber,
+      isAdmin: user.isAdmin,
+      isVerified: user.isVerified,
+    };
+
+    return {
+      token: await this.jwtService.signAsync(payload),
+      user: await this.usersService.withPhotos(user),
+      isNewUser,
+    };
+  }
+
+  // ───── Google sign-in ─────
+
+  /**
+   * Sign in / sign up with Google. The app signs in with Google through Firebase Authentication and sends us the
+   * Firebase ID token; we verify it with the Admin SDK. Only tokens that really came from Google sign-in with a
+   * verified e-mail address are accepted (a phone-auth token, or an e-mail/password account that never proved it owns
+   * the address, is refused), because the e-mail address is what identifies the account.
+   */
+  async verifyGoogleLogin(idToken: string): Promise<{ token: string; user: any; isNewUser: boolean }> {
+    let decoded: admin.auth.DecodedIdToken;
+    try {
+      decoded = await admin.auth().verifyIdToken(idToken);
+    } catch (error) {
+      this.logger.warn(`Google sign-in rejected: ${error?.code || error?.message}`);
+      throw new UnauthorizedException('Google sign-in failed. Please try again.');
+    }
+
+    if (decoded.firebase?.sign_in_provider !== 'google.com') {
+      throw new UnauthorizedException('Please sign in with Google.');
+    }
+    const email = typeof decoded.email === 'string' ? decoded.email.trim().toLowerCase() : '';
+    if (!email || decoded.email_verified !== true) {
+      throw new UnauthorizedException('Your Google account does not have a verified e-mail address.');
+    }
+
+    let user = await this.usersService.findByEmail(email);
+    let isNewUser = false;
+    if (!user) {
+      // Pre-fill the name from the Google profile; the user reviews it while setting up the profile.
+      const googleName = typeof decoded.name === 'string' ? decoded.name.trim().slice(0, 50) : '';
+      user = await this.usersService.create({ email, name: googleName.length >= 2 ? googleName : 'New User' });
+      isNewUser = true;
+    }
+    return this.completeLogin(user, isNewUser);
+  }
+
+  // ───── Phone sign-in ─────
+
   async verifyFirebaseOtp(idToken: string): Promise<{ token: string; user: any; isNewUser: boolean }> {
     try {
       const decodedToken = await admin.auth().verifyIdToken(idToken);
       let phoneNumber = decodedToken.phone_number;
-      
+
       if (!phoneNumber) {
         throw new UnauthorizedException('Firebase token does not contain a phone number.');
       }
-      
+
       // Strip +91 since local user database stores it without country code
       if (phoneNumber.startsWith('+91')) {
         phoneNumber = phoneNumber.slice(3);
@@ -72,36 +158,8 @@ export class AuthService {
       if (!user) {
         user = await this.usersService.create({ phoneNumber, name: 'New User' });
         isNewUser = true;
-      } else if (user.accountStatus === 'deleted' || user.accountStatus === 'paused') {
-        const wasDeleted = user.accountStatus === 'deleted';
-        user = await this.usersService.update(user._id.toString(), {
-          accountStatus: 'active',
-          deletedAt: null,
-          pausedAt: null
-        } as any);
-        if (wasDeleted) {
-          isNewUser = true;
-        }
       }
-
-      if (user.isBlocked) {
-        throw new UnauthorizedException('Your account has been suspended. Contact support.');
-      }
-
-      await this.usersService.updateLastActive(user._id.toString());
-
-      const payload = {
-        userId: user._id.toString(),
-        phoneNumber: user.phoneNumber,
-        isAdmin: user.isAdmin,
-        isVerified: user.isVerified,
-      };
-
-      return {
-        token: await this.jwtService.signAsync(payload),
-        user: await this.usersService.withPhotos(user),
-        isNewUser,
-      };
+      return await this.completeLogin(user, isNewUser);
     } catch (error) {
       console.error('Firebase Verify Error:', error.message);
       throw new UnauthorizedException('Invalid Firebase Token: ' + error.message);
@@ -111,6 +169,18 @@ export class AuthService {
   async sendOtp(phoneNumber: string): Promise<{ message: string; otp?: string }> {
     // Rate-limit check
     this.enforceOtpRateLimit(phoneNumber);
+
+    const twilioSid = process.env.TWILIO_ACCOUNT_SID;
+    const twilioAuth = process.env.TWILIO_AUTH_TOKEN;
+    const twilioPhone = process.env.TWILIO_PHONE_NUMBER;
+    const hasTwilio = !!(twilioSid && twilioAuth && twilioPhone);
+    const fast2smsKey = process.env.FAST2SMS_API_KEY;
+    const hasFast2sms = !!(fast2smsKey && fast2smsKey !== 'your_fast2sms_api_key_here');
+
+    // No way to deliver an SMS and no explicit development override: refuse, never hand the code to the caller.
+    if (!hasTwilio && !hasFast2sms && !this.devOtpAllowed) {
+      throw new ServiceUnavailableException('Phone OTP login is not available right now. Please sign in with Google.');
+    }
 
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
 
@@ -126,16 +196,12 @@ export class AuthService {
     this.otpSendLog.set(phoneNumber, sends.filter(t => t > Date.now() - 600_000));
 
     // Send via Twilio if configured
-    const twilioSid = process.env.TWILIO_ACCOUNT_SID;
-    const twilioAuth = process.env.TWILIO_AUTH_TOKEN;
-    const twilioPhone = process.env.TWILIO_PHONE_NUMBER;
-
-    if (twilioSid && twilioAuth && twilioPhone) {
+    if (hasTwilio) {
       try {
         const client = twilio(twilioSid, twilioAuth);
         // Ensure phone number starts with country code, default to India +91 if missing
         const formattedPhone = phoneNumber.startsWith('+') ? phoneNumber : `+91${phoneNumber}`;
-        
+
         await client.messages.create({
           body: `Your VibeMe Login OTP is: ${otp}. Do not share this with anyone!`,
           from: twilioPhone,
@@ -144,20 +210,22 @@ export class AuthService {
         console.log(`📱 Real SMS Sent to ${formattedPhone} via Twilio`);
         return { message: 'OTP sent successfully via SMS' };
       } catch (err) {
-        // Log Twilio error but don't crash - fall through to console fallback
-        console.error('⚠️  Twilio SMS failed (falling back to console):', err.message);
+        console.error('⚠️  Twilio SMS failed:', err.message);
+        if (!this.devOtpAllowed) {
+          this.otpStore.delete(phoneNumber);
+          throw new ServiceUnavailableException('Could not send the OTP SMS right now. Please try again, or sign in with Google.');
+        }
+        // Development only: hand the OTP back so a developer can still log in.
         console.log(`📱 FALLBACK OTP for ${phoneNumber}: ${otp}`);
-        // Return OTP in response so the user can still log in during development/testing
         return {
           message: 'SMS unavailable (Twilio error). OTP shown for testing.',
           otp,
         };
       }
-    } 
-    
+    }
+
     // Send via Fast2SMS if API key is present
-    const fast2smsKey = process.env.FAST2SMS_API_KEY;
-    if (fast2smsKey && fast2smsKey !== 'your_fast2sms_api_key_here') {
+    if (hasFast2sms) {
       try {
         await axios.post('https://www.fast2sms.com/dev/bulkV2', null, {
           headers: {
@@ -173,15 +241,16 @@ export class AuthService {
         return { message: 'OTP sent successfully via SMS' };
       } catch (err) {
         console.error('Failed to send SMS via Fast2SMS:', err.response?.data || err.message);
+        this.otpStore.delete(phoneNumber);
         throw new BadRequestException('Fast2SMS Error: You need to approve an OTP Template in your Fast2SMS Dashboard first.');
       }
     }
 
-    // Fallback to console log for development
+    // Development only (ALLOW_DEV_OTP=true and no SMS provider): log the OTP and return it.
     console.log(`📱 DEVELOPMENT OTP for ${phoneNumber}: ${otp}`);
     return {
-      message: 'OTP logged to console (Missing API Key)',
-      otp, // Remove in production when keys are setup
+      message: 'OTP logged to console (development mode)',
+      otp,
     };
   }
 
@@ -218,36 +287,8 @@ export class AuthService {
     if (!user) {
       user = await this.usersService.create({ phoneNumber, name: 'New User' });
       isNewUser = true;
-    } else if (user.accountStatus === 'deleted' || user.accountStatus === 'paused') {
-      const wasDeleted = user.accountStatus === 'deleted';
-      user = await this.usersService.update(user._id.toString(), {
-        accountStatus: 'active',
-        deletedAt: null,
-        pausedAt: null
-      } as any);
-      if (wasDeleted) {
-        isNewUser = true;
-      }
     }
-
-    // Check if blocked
-    if (user.isBlocked) {
-      throw new UnauthorizedException('Your account has been suspended. Contact support.');
-    }
-
-    // Update last active
-    await this.usersService.updateLastActive(user._id.toString());
-
-    const payload = {
-      userId: user._id.toString(),
-      phoneNumber: user.phoneNumber,
-      isAdmin: user.isAdmin,
-      isVerified: user.isVerified,
-    };
-
-    const token = await this.jwtService.signAsync(payload);
-
-    return { token, user: await this.usersService.withPhotos(user), isNewUser };
+    return this.completeLogin(user, isNewUser);
   }
 
   private enforceOtpRateLimit(phoneNumber: string): void {

@@ -112,6 +112,14 @@ class ApiService {
     });
   }
 
+  // Google sign-in: `idToken` is the Firebase ID token obtained after signing in with Google.
+  verifyGoogle(idToken) {
+    return this.request('/auth/verify-google', {
+      method: 'POST',
+      body: JSON.stringify({ idToken }),
+    });
+  }
+
   // Users
   getProfile() {
     return this.request('/users/me');

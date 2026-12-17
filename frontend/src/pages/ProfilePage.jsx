@@ -127,7 +127,7 @@ const ProfilePage = () => {
           </div>
           <div className="mp-meta">
             <div className="mp-name">{user?.name || 'User'}{age ? `, ${age}` : ''}</div>
-            <div className="mp-phone">+91 {user?.phoneNumber || '—'}</div>
+            <div className="mp-phone">{user?.phoneNumber ? `+91 ${user.phoneNumber}` : (user?.email || '—')}</div>
             {user?.location && (
               <div className="mp-location-row">
                 <MapPin size={10} />
