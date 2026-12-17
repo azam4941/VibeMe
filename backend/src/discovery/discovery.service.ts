@@ -1,10 +1,9 @@
-import { Injectable, ForbiddenException } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
-import { User, UserDocument } from '../users/user.schema';
+import { Injectable, ForbiddenException, Logger } from '@nestjs/common';
+import { User, UserDoc } from '../users/user.model';
 import { UsersService } from '../users/users.service';
-import { Swipe, SwipeDocument } from '../matching/match.schema';
+import { Swipe } from '../matching/match.model';
 import { isProfileComplete, MIN_AGE, MAX_AGE } from '../common/dating.constants';
+import { COLLECTIONS, Doc, FirestoreService, FsCollection } from '../firestore/firestore.service';
 
 export interface DeckFilters {
   minAge?: number;
@@ -16,15 +15,76 @@ export interface DeckFilters {
 }
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
-const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Only the small fields needed to decide who may appear in someone's deck. The (large) base64 photos are left out,
+ * so scanning a few thousand profiles costs kilobytes, not hundreds of megabytes.
+ */
+const POOL_FIELDS = [
+  'name', 'gender', 'interestedIn', 'dateOfBirth', 'location', 'interests', 'lookingFor',
+  'accountStatus', 'isBlocked', 'blockedUsers', 'photoCount', 'lastActiveAt',
+];
+
+/** How long a scanned pool of profiles is reused. Short enough that new sign-ups show up within a minute. */
+const POOL_TTL_MS = 45_000;
+/** Safety cap per gender, to bound memory and reads. */
+const POOL_LIMIT = 3000;
+
+type PoolEntry = { at: number; users: Promise<Doc<User>[]> };
 
 @Injectable()
 export class DiscoveryService {
+  private readonly logger = new Logger(DiscoveryService.name);
+  private users: FsCollection<User>;
+  private swipes: FsCollection<Swipe>;
+  private pools = new Map<string, PoolEntry>();
+
   constructor(
-    @InjectModel(User.name) private userModel: Model<UserDocument>,
-    @InjectModel(Swipe.name) private swipeModel: Model<SwipeDocument>,
+    private fs: FirestoreService,
     private usersService: UsersService,
-  ) {}
+  ) {
+    this.users = fs.collection<User>(COLLECTIONS.users);
+    this.swipes = fs.collection<Swipe>(COLLECTIONS.swipes);
+  }
+
+  /** Everyone of one gender, without photos. Shared between concurrent requests and reused for POOL_TTL_MS. */
+  private getPool(gender: string): Promise<Doc<User>[]> {
+    const cached = this.pools.get(gender);
+    if (cached && Date.now() - cached.at < POOL_TTL_MS) return cached.users;
+
+    const users = this.users
+      .findWhere([['gender', '==', gender]], { select: POOL_FIELDS, limit: POOL_LIMIT })
+      .then((docs) => {
+        if (docs.length >= POOL_LIMIT) this.logger.warn(`Discovery pool for "${gender}" hit the ${POOL_LIMIT} profile cap`);
+        return docs;
+      });
+    const entry: PoolEntry = { at: Date.now(), users };
+    this.pools.set(gender, entry);
+    // A failed scan must not be cached.
+    users.catch(() => {
+      if (this.pools.get(gender) === entry) this.pools.delete(gender);
+    });
+    return users;
+  }
+
+  private matchesFilters(
+    u: Doc<User>,
+    viewer: UserDoc,
+    opts: { excluded: Set<string>; earliestDob: Date; latestDob: Date; filters: DeckFilters },
+  ): boolean {
+    if (u._id === viewer._id || opts.excluded.has(u._id)) return false;
+    if (u.accountStatus !== 'active' || u.isBlocked) return false;
+    if (!(u.photoCount > 0)) return false;
+    if (!Array.isArray(u.interestedIn) || !u.interestedIn.includes(viewer.gender)) return false;
+    if (!u.dateOfBirth || u.dateOfBirth < opts.earliestDob || u.dateOfBirth > opts.latestDob) return false;
+    if ((u.blockedUsers || []).some((b) => b.userId === viewer._id)) return false;
+
+    const { city, lookingFor, interests } = opts.filters;
+    if (city?.trim() && !(u.location || '').toLowerCase().includes(city.trim().toLowerCase())) return false;
+    if (lookingFor && u.lookingFor !== lookingFor) return false;
+    if (interests?.length && !(u.interests || []).some((i) => interests.includes(i))) return false;
+    return true;
+  }
 
   /**
    * The next batch of people for `viewerId` to swipe on.
@@ -38,8 +98,11 @@ export class DiscoveryService {
       throw new ForbiddenException('Complete your profile to start discovering people');
     }
 
-    const swipedIds = await this.swipeModel.find({ from: viewer._id }).distinct('to');
-    const blockedByViewer = viewer.blockedUsers.map(b => b.userId);
+    const [swiped, pools] = await Promise.all([
+      this.swipes.findWhere([['from', '==', viewer._id]], { select: ['to'] }),
+      Promise.all([...new Set(viewer.interestedIn)].map((g) => this.getPool(g))),
+    ]);
+    const excluded = new Set<string>([viewer._id, ...swiped.map((s) => s.to), ...viewer.blockedUsers.map((b) => b.userId)]);
 
     const minAge = clamp(filters.minAge ?? MIN_AGE, MIN_AGE, MAX_AGE);
     const maxAge = clamp(filters.maxAge ?? MAX_AGE, minAge, MAX_AGE);
@@ -48,30 +111,24 @@ export class DiscoveryService {
     const latestDob = new Date(now.getFullYear() - minAge, now.getMonth(), now.getDate());
     const earliestDob = new Date(now.getFullYear() - maxAge - 1, now.getMonth(), now.getDate() + 1);
 
-    const query: any = {
-      _id: { $nin: [viewer._id, ...swipedIds, ...blockedByViewer] },
-      accountStatus: 'active',
-      isBlocked: { $ne: true },
-      gender: { $in: viewer.interestedIn },
-      interestedIn: viewer.gender,
-      dateOfBirth: { $gte: earliestDob, $lte: latestDob },
-      profilePhoto: { $exists: true, $ne: '' },
-      'blockedUsers.userId': { $ne: viewer._id },
-    };
-
-    if (filters.city?.trim()) {
-      query.location = { $regex: escapeRegex(filters.city.trim()), $options: 'i' };
-    }
-    if (filters.lookingFor) query.lookingFor = filters.lookingFor;
-    if (filters.interests?.length) query.interests = { $in: filters.interests };
-
     const limit = clamp(filters.limit || 15, 1, 50);
-    const users = await this.userModel
-      .find(query)
-      .sort({ lastActiveAt: -1, _id: 1 })
-      .limit(limit)
-      .exec();
+    const opts = { excluded, earliestDob, latestDob, filters };
 
-    return { users: users.map(u => this.usersService.toCard(u)) };
+    const picked = pools
+      .flat()
+      .filter((u) => this.matchesFilters(u, viewer, opts))
+      .sort((a, b) => (b.lastActiveAt?.getTime() || 0) - (a.lastActiveAt?.getTime() || 0) || (a._id < b._id ? -1 : 1))
+      .slice(0, limit);
+
+    // Load the full documents (with the primary photo) for just the cards being returned, and re-check them
+    // against the fresh data in case the cached pool was slightly out of date.
+    const full = await this.usersService.findManyByIds(picked.map((u) => u._id));
+    const byId = new Map(full.map((u) => [u._id, u]));
+    const cards = picked
+      .map((p) => byId.get(p._id))
+      .filter((u): u is UserDoc => !!u && this.matchesFilters(u, viewer, opts) && !!u.profilePhoto)
+      .map((u) => this.usersService.toCard(u));
+
+    return { users: cards };
   }
 }

@@ -1,28 +1,40 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
-import { Report, ReportDocument } from './report.schema';
+import { FieldValue } from 'firebase-admin/firestore';
+import { Report } from './report.model';
+import { Match } from '../matching/match.model';
 import { UsersService } from '../users/users.service';
-import { Match, MatchDocument } from '../matching/match.schema';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
+import { COLLECTIONS, Doc, FirestoreService, FsCollection } from '../firestore/firestore.service';
+
+const pick = (u: any, fields: string[]) => {
+  if (!u) return null;
+  const out: Record<string, any> = { _id: u._id };
+  for (const f of fields) out[f] = u[f];
+  return out;
+};
 
 @Injectable()
 export class AdminService {
+  private reports: FsCollection<Report>;
+  private matches: FsCollection<Match>;
+
   constructor(
-    @InjectModel(Report.name) private reportModel: Model<ReportDocument>,
+    private fs: FirestoreService,
     private usersService: UsersService,
-    @InjectModel(Match.name) private matchModel: Model<MatchDocument>,
     private subscriptionsService: SubscriptionsService,
-  ) {}
+  ) {
+    this.reports = fs.collection<Report>(COLLECTIONS.reports);
+    this.matches = fs.collection<Match>(COLLECTIONS.matches);
+  }
 
   // ───── Dashboard ─────
 
   async getDashboardStats() {
     const [userStats, pendingReports, totalReports, totalMatches, revenue] = await Promise.all([
       this.usersService.getStats(),
-      this.reportModel.countDocuments({ status: 'pending' }),
-      this.reportModel.countDocuments(),
-      this.matchModel.countDocuments({ isActive: true }),
+      this.reports.count([['status', '==', 'pending']]),
+      this.reports.count(),
+      this.matches.count([['isActive', '==', true]]),
       this.subscriptionsService.getRevenueStats(),
     ]);
 
@@ -65,11 +77,16 @@ export class AdminService {
     reason: string,
     details: string,
   ) {
-    const report = await this.reportModel.create({
-      reportedBy: new Types.ObjectId(reportedBy),
-      reportedUser: new Types.ObjectId(reportedUserId),
+    // Throws "Invalid user ID" / "User not found" for ids that do not belong to anybody.
+    await this.usersService.findById(reportedUserId);
+
+    const report = await this.reports.create({
+      reportedBy,
+      reportedUser: reportedUserId,
       reason,
       details: details || '',
+      status: 'pending',
+      adminNote: '',
     });
 
     // Increment report count on reported user (may trigger auto-block at 5+)
@@ -79,16 +96,18 @@ export class AdminService {
   }
 
   async getReports(status?: string) {
-    const query: any = {};
-    if (status) query.status = status;
+    const reports = await this.reports.findWhere(status ? [['status', '==', status]] : []);
+    reports.sort((a, b) => (b.createdAt?.getTime() || 0) - (a.createdAt?.getTime() || 0));
 
-    return this.reportModel
-      .find(query)
-      .sort({ createdAt: -1 })
-      .populate('reportedBy', 'name phoneNumber')
-      .populate('reportedUser', 'name phoneNumber isBlocked reportCount')
-      .populate('resolvedBy', 'name')
-      .exec();
+    const ids = reports.flatMap((r) => [r.reportedBy, r.reportedUser, r.resolvedBy]).filter((id): id is string => !!id);
+    const users = new Map((await this.usersService.findManyByIds(ids)).map((u) => [u._id, u]));
+
+    return reports.map((r) => ({
+      ...r,
+      reportedBy: pick(users.get(r.reportedBy), ['name', 'phoneNumber']),
+      reportedUser: pick(users.get(r.reportedUser), ['name', 'phoneNumber', 'isBlocked', 'reportCount']),
+      resolvedBy: r.resolvedBy ? pick(users.get(r.resolvedBy), ['name']) : undefined,
+    }));
   }
 
   async updateReport(
@@ -96,14 +115,18 @@ export class AdminService {
     status: string,
     adminNote: string,
     adminId: string,
-  ) {
-    const update: any = { status, adminNote };
+  ): Promise<Doc<Report>> {
+    const update: Record<string, any> = { status, adminNote };
     if (['resolved', 'dismissed'].includes(status)) {
-      update.resolvedBy = new Types.ObjectId(adminId);
+      update.resolvedBy = adminId;
       update.resolvedAt = new Date();
+    } else {
+      // Re-opened: it is no longer resolved.
+      update.resolvedBy = FieldValue.delete();
+      update.resolvedAt = FieldValue.delete();
     }
 
-    const report = await this.reportModel.findByIdAndUpdate(reportId, update, { new: true });
+    const report = await this.reports.update(reportId, update);
     if (!report) throw new NotFoundException('Report not found');
     return report;
   }

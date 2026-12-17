@@ -6,12 +6,19 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
 import axios from 'axios';
 import * as crypto from 'crypto';
-import { Payment, PaymentDocument } from './payment.schema';
+import { Payment } from './payment.model';
+import { User } from '../users/user.model';
 import { UsersService } from '../users/users.service';
+import {
+  COLLECTIONS,
+  Doc,
+  FirestoreService,
+  FsAlreadyExistsError,
+  FsCollection,
+  hydrate,
+} from '../firestore/firestore.service';
 import {
   SUBSCRIPTION_CURRENCY,
   SUBSCRIPTION_PLANS,
@@ -28,10 +35,14 @@ const RAZORPAY_ORDERS_URL = 'https://api.razorpay.com/v1/orders';
 export class SubscriptionsService {
   private readonly logger = new Logger(SubscriptionsService.name);
 
+  private payments: FsCollection<Payment>;
+
   constructor(
-    @InjectModel(Payment.name) private paymentModel: Model<PaymentDocument>,
+    private fs: FirestoreService,
     private usersService: UsersService,
-  ) {}
+  ) {
+    this.payments = fs.collection<Payment>(COLLECTIONS.payments);
+  }
 
   /**
    * Razorpay credentials come from the environment only. They are read lazily so the API still boots
@@ -99,14 +110,23 @@ export class SubscriptionsService {
       throw new BadGatewayException('Could not start the payment. Please try again.');
     }
 
-    await this.paymentModel.create({
-      userId: new Types.ObjectId(userId),
-      planId: plan.id,
-      amount: plan.price,
-      currency: SUBSCRIPTION_CURRENCY,
-      razorpayOrderId: orderId,
-      status: 'created',
-    });
+    // Stored under the Razorpay order id: one record per order, and that is also how it is looked up later.
+    try {
+      await this.payments.create(
+        {
+          userId,
+          planId: plan.id,
+          amount: plan.price,
+          currency: SUBSCRIPTION_CURRENCY,
+          razorpayOrderId: orderId,
+          status: 'created',
+        },
+        orderId,
+      );
+    } catch (err) {
+      if (err instanceof FsAlreadyExistsError) throw new BadGatewayException('Could not start the payment. Please try again.');
+      throw err;
+    }
 
     return {
       orderId,
@@ -129,15 +149,13 @@ export class SubscriptionsService {
       throw new BadRequestException('Payment verification failed');
     }
 
-    const payment = await this.paymentModel.findOne({
-      razorpayOrderId: orderId,
-      userId: new Types.ObjectId(userId),
-    });
-    if (!payment) throw new NotFoundException('Payment order not found');
+    // Only the user the order was opened for can redeem it.
+    const payment = await this.payments.get(orderId);
+    if (!payment || payment.userId !== userId) throw new NotFoundException('Payment order not found');
 
     await this.settlePayment(payment, paymentId);
 
-    const user = await this.usersService.findById(userId);
+    const user = await this.usersService.withPhotos(await this.usersService.findById(userId));
     return { success: true, user, subscription: await this.getStatus(userId) };
   }
 
@@ -182,7 +200,7 @@ export class SubscriptionsService {
       return { received: true, handled: false };
     }
 
-    const payment = await this.paymentModel.findOne({ razorpayOrderId: orderId });
+    const payment = await this.payments.get(orderId);
     if (!payment) {
       // Not one of our orders (the same Razorpay account may serve other products).
       return { received: true, handled: false };
@@ -202,47 +220,44 @@ export class SubscriptionsService {
 
   /**
    * Mark a payment paid and grant the plan, exactly once. Shared by /verify and the webhook, which can
-   * race each other: the status flip is atomic, so only one caller wins and the other is a no-op.
+   * race each other. Both writes (the payment becoming 'paid' and the user's new expiry) happen in ONE
+   * Firestore transaction: whichever caller commits first wins, the other re-reads, sees 'paid' and does
+   * nothing, and a crash can never leave a paid order without access (or access without a paid order).
    * Returns true when this call granted access.
    */
-  private async settlePayment(payment: PaymentDocument, paymentId: string): Promise<boolean> {
+  private async settlePayment(payment: Doc<Payment>, paymentId: string): Promise<boolean> {
     if (payment.status !== 'created') return false;
 
-    const claimed = await this.paymentModel.findOneAndUpdate(
-      { _id: payment._id, status: 'created' },
-      { $set: { status: 'paid', razorpayPaymentId: paymentId, paidAt: new Date() } },
-      { new: true },
-    );
-    if (!claimed) return false;
-
-    try {
-      await this.grantAccess(String(claimed.userId), claimed);
-    } catch (err) {
-      // Could not update the user (e.g. database error). Release the claim so a retry (the app's verify
-      // call or Razorpay's webhook retry) can try again instead of leaving a paid order with no access.
-      await this.paymentModel.updateOne(
-        { _id: claimed._id },
-        { $set: { status: 'created' }, $unset: { paidAt: 1, razorpayPaymentId: 1 } },
-      );
-      throw err;
-    }
-    return true;
-  }
-
-  private async grantAccess(userId: string, payment: PaymentDocument) {
     const plan = getPlan(payment.planId);
     if (!plan) {
       this.logger.error(`Paid order ${payment.razorpayOrderId} references unknown plan "${payment.planId}"`);
-      return;
     }
-    const user = await this.usersService.findById(userId);
-    const accessUntil = extendExpiry(user.subscriptionExpiresAt, plan.days);
-    await this.usersService.update(userId, { subscriptionPlan: plan.id, subscriptionExpiresAt: accessUntil } as any);
-    this.logger.log(`Granted ${plan.id} to ${userId} until ${accessUntil.toISOString()}`);
-    // Bookkeeping only: the user already has access, so a failure here must not undo or repeat the grant.
-    await this.paymentModel
-      .updateOne({ _id: payment._id }, { $set: { accessUntil } })
-      .catch((err) => this.logger.warn(`Could not record accessUntil for ${payment.razorpayOrderId}: ${err.message}`));
+
+    const db = this.fs.db;
+    const payRef = this.payments.doc(payment._id);
+    const userRef = db.collection(COLLECTIONS.users).doc(payment.userId);
+
+    const accessUntil = await db.runTransaction(async (tx) => {
+      const [paySnap, userSnap] = await tx.getAll(payRef, userRef);
+      if (!paySnap.exists || (paySnap.data() as Payment).status !== 'created') return null; // someone else got there first
+      if (!userSnap.exists) throw new NotFoundException('User not found');
+
+      const now = new Date();
+      const paid: Record<string, any> = { status: 'paid', razorpayPaymentId: paymentId, paidAt: now, updatedAt: now };
+      let until: Date | null = null;
+      if (plan) {
+        const user = hydrate<User>(userSnap);
+        until = extendExpiry(user.subscriptionExpiresAt, plan.days);
+        paid.accessUntil = until;
+        tx.update(userRef, { subscriptionPlan: plan.id, subscriptionExpiresAt: until, updatedAt: now });
+      }
+      tx.update(payRef, paid);
+      return until ?? new Date(0);
+    });
+
+    if (!accessUntil) return false;
+    if (plan) this.logger.log(`Granted ${plan.id} to ${payment.userId} until ${accessUntil.toISOString()}`);
+    return true;
   }
 
   private safeEqual(a: string, b: string): boolean {
@@ -254,19 +269,16 @@ export class SubscriptionsService {
   // ───── Admin ─────
 
   async getRevenueStats() {
-    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-    const sum = (match: Record<string, any>) =>
-      this.paymentModel.aggregate([
-        { $match: { status: 'paid', ...match } },
-        { $group: { _id: null, revenue: { $sum: '$amount' }, payments: { $sum: 1 } } },
-      ]);
+    const since = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    const paid = await this.payments.findWhere([['status', '==', 'paid']], { select: ['amount', 'paidAt'] });
 
-    const [allTime, last30] = await Promise.all([sum({}), sum({ paidAt: { $gte: since } })]);
+    const total = paid.reduce((sum, p) => sum + (p.amount || 0), 0);
+    const recent = paid.filter((p) => p.paidAt && p.paidAt.getTime() >= since);
     return {
-      totalRevenue: allTime[0]?.revenue || 0,
-      totalPayments: allTime[0]?.payments || 0,
-      revenueLast30Days: last30[0]?.revenue || 0,
-      paymentsLast30Days: last30[0]?.payments || 0,
+      totalRevenue: total,
+      totalPayments: paid.length,
+      revenueLast30Days: recent.reduce((sum, p) => sum + (p.amount || 0), 0),
+      paymentsLast30Days: recent.length,
     };
   }
 }

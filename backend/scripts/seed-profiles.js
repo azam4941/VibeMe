@@ -7,17 +7,19 @@
  *   node scripts/seed-profiles.js                      Dry run: validate + print a summary (no DB access)
  *   node scripts/seed-profiles.js --prompts out.json   Also write the per-profile image prompts / file names
  *   node scripts/seed-profiles.js --json out.json      Also write the generated profile documents
- *   MONGO_URI=mongodb://localhost:27017/rentme node scripts/seed-profiles.js --write
- *   MONGO_URI=mongodb://localhost:27017/rentme node scripts/seed-profiles.js --remove
+ *   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 node scripts/seed-profiles.js --write
+ *   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 node scripts/seed-profiles.js --remove
  *
  * Env:
- *   MONGO_URI       Required for --write / --remove. There is NO fallback to any default database.
+ *   FIRESTORE_EMULATOR_HOST  The local Firestore emulator (host:port). Required for --write / --remove unless
+ *                   --allow-remote is passed, in which case the real project is used through the standard Google
+ *                   credentials (GOOGLE_APPLICATION_CREDENTIALS) and GCLOUD_PROJECT. There is NO default database.
  *   PHOTO_BASE_URL  Photo location, e.g. /profiles (files in frontend/public/profiles) or an https URL.
  *                   profilePhoto = <PHOTO_BASE_URL>/<girl|boy>-NNN.jpg. Profiles without a photo never appear
  *                   in discovery, so --write refuses to run without it unless --allow-no-photos is passed.
  *
  * Safety:
- *   - Non-local databases are refused unless --allow-remote is passed.
+ *   - A non-emulator database is refused unless --allow-remote is passed.
  *   - Seeded users are identifiable by phoneNumber /^0000\d{6}$/ (no real mobile number starts with 0),
  *     so --remove deletes only these and re-running --write updates them in place (idempotent).
  */
@@ -237,22 +239,36 @@ function validate(profiles) {
 }
 
 // ───────────── database helpers ─────────────
-async function connect() {
-  const uri = process.env.MONGO_URI;
-  if (!uri) fail('MONGO_URI is required for --write/--remove (there is intentionally no default).');
-  const isLocal = /^mongodb:\/\/([^@/]+@)?(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/.test(uri);
-  if (!isLocal && !has('--allow-remote')) {
-    fail('MONGO_URI is not a local database. Refusing to touch it. Re-run with --allow-remote only if you are sure.');
+// Documents are written the way the API stores them: the user document keeps only the primary photo, the
+// gallery lives in `userPhotos/<userId>_<index>`, and `phoneIndex/<sha256(phone)>` marks the number as taken.
+const crypto = require('crypto');
+const seedId = (phone) => `seed_${phone}`;
+const sha256 = (v) => crypto.createHash('sha256').update(v).digest('hex');
+
+const USER_DEFAULTS = {
+  bio: '', gender: '', interestedIn: [], lookingFor: '', interests: [], location: '', profilePhoto: '', photoCount: 0,
+  hasIdPhoto: false, isVerified: false, verificationStatus: 'none', isAdmin: false, isBlocked: false, blockReason: '',
+  subscriptionPlan: '', accountStatus: 'active', currentStatus: 'offline', blockedUsers: [], reportCount: 0, fcmToken: '',
+};
+
+function connect() {
+  const emulator = process.env.FIRESTORE_EMULATOR_HOST;
+  if (!emulator && !has('--allow-remote')) {
+    fail('FIRESTORE_EMULATOR_HOST is not set, so this would write to a real Firebase project. Refusing. Start the emulator and set it, or re-run with --allow-remote only if you are sure.');
   }
-  const mongoose = require('mongoose');
-  await mongoose.connect(uri);
-  console.log(`Connected to database "${mongoose.connection.name}" on ${mongoose.connection.host}`);
-  const schema = new mongoose.Schema({
-    phoneNumber: String, name: String, bio: String, gender: String, dateOfBirth: Date, interestedIn: [String], lookingFor: String,
-    interests: [String], location: String, profilePhoto: String, photos: [String], isVerified: Boolean, verificationStatus: String,
-    accountStatus: String, currentStatus: String, lastActiveAt: Date,
-  }, { timestamps: true });
-  return { mongoose, User: mongoose.model('User', schema, 'users') };
+  const admin = require('firebase-admin');
+  if (!admin.apps.length) admin.initializeApp({ projectId: process.env.GCLOUD_PROJECT || process.env.FIREBASE_PROJECT_ID || 'demo-vibeme' });
+  const db = admin.firestore();
+  console.log(`Connected to Firestore${emulator ? ` emulator at ${emulator}` : ' (REAL project)'}`);
+  return db;
+}
+
+async function commitInChunks(db, ops) {
+  for (let i = 0; i < ops.length; i += 400) {
+    const batch = db.batch();
+    for (const op of ops.slice(i, i + 400)) op(batch);
+    await batch.commit();
+  }
 }
 
 async function main() {
@@ -261,11 +277,18 @@ async function main() {
   if (errs.length) fail('validation failed:\n  ' + errs.join('\n  '));
 
   if (has('--remove')) {
-    const { mongoose, User } = await connect();
-    const n = await User.countDocuments({ phoneNumber: PHONE_RE });
-    const r = await User.deleteMany({ phoneNumber: PHONE_RE });
-    console.log(`Matched ${n} seeded profiles, deleted ${r.deletedCount}.`);
-    await mongoose.disconnect();
+    const db = connect();
+    // Firestore has no regex queries, so scan the phone numbers and keep the seeded ones.
+    const all = await db.collection('users').select('phoneNumber').get();
+    const seeded = all.docs.filter((d) => PHONE_RE.test(d.get('phoneNumber') || ''));
+    const ops = [];
+    for (const d of seeded) {
+      ops.push((b) => b.delete(d.ref));
+      ops.push((b) => b.delete(db.collection('phoneIndex').doc(sha256(d.get('phoneNumber')))));
+      for (let i = 0; i < 6; i++) ops.push((b) => b.delete(db.collection('userPhotos').doc(`${d.id}_${i}`)));
+    }
+    await commitInChunks(db, ops);
+    console.log(`Matched ${seeded.length} seeded profiles, deleted them.`);
     return;
   }
 
@@ -297,12 +320,24 @@ async function main() {
   if (!photoBase && !has('--allow-no-photos')) {
     fail('PHOTO_BASE_URL is not set. Profiles without a photo never show up in discovery. Set it (e.g. PHOTO_BASE_URL=/profiles) or pass --allow-no-photos.');
   }
-  const { mongoose, User } = await connect();
-  const res = await User.bulkWrite(profiles.map(({ doc }) => ({
-    updateOne: { filter: { phoneNumber: doc.phoneNumber }, update: { $set: doc }, upsert: true },
-  })));
-  console.log(`Done: ${res.upsertedCount} inserted, ${res.modifiedCount} updated.`);
-  await mongoose.disconnect();
+  const db = connect();
+  const now = new Date();
+  const ops = [];
+  for (const { doc } of profiles) {
+    const id = seedId(doc.phoneNumber);
+    const { photos = [], ...rest } = doc;
+    const gallery = photos.filter(Boolean);
+    // set + merge: re-running updates the profile in place without touching fields the app has changed since.
+    ops.push((b) => b.set(db.collection('users').doc(id), {
+      ...USER_DEFAULTS, ...rest, profilePhoto: gallery[0] || '', photoCount: gallery.length, updatedAt: now,
+    }, { merge: true }));
+    ops.push((b) => b.set(db.collection('phoneIndex').doc(sha256(doc.phoneNumber)), { userId: id, createdAt: now }, { merge: true }));
+    gallery.forEach((data, index) => {
+      ops.push((b) => b.set(db.collection('userPhotos').doc(`${id}_${index}`), { userId: id, index, data, updatedAt: now }));
+    });
+  }
+  await commitInChunks(db, ops);
+  console.log(`Done: wrote ${profiles.length} profiles (created or updated in place).`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

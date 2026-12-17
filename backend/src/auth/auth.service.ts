@@ -99,7 +99,7 @@ export class AuthService {
 
       return {
         token: await this.jwtService.signAsync(payload),
-        user,
+        user: await this.usersService.withPhotos(user),
         isNewUser,
       };
     } catch (error) {
@@ -247,7 +247,7 @@ export class AuthService {
 
     const token = await this.jwtService.signAsync(payload);
 
-    return { token, user, isNewUser };
+    return { token, user: await this.usersService.withPhotos(user), isNewUser };
   }
 
   private enforceOtpRateLimit(phoneNumber: string): void {

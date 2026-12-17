@@ -1,0 +1,99 @@
+import { Doc } from '../firestore/firestore.service';
+
+/** Tracks blocked users for safety */
+export interface BlockedEntry {
+  userId: string;
+  reason: string;
+  blockedAt: Date;
+}
+
+export interface User {
+  // ───── Identity ─────
+  phoneNumber: string;
+  name: string;
+  bio: string;
+
+  // ───── Dating profile ─────
+  gender: string;
+  /** Date of birth. Only the derived age is ever shown to other users. */
+  dateOfBirth?: Date | null;
+  /** Which genders this user wants to see (and be seen by). */
+  interestedIn: string[];
+  lookingFor: string;
+  interests: string[];
+  /** City / area shown on the profile card. */
+  location: string;
+
+  // ───── Photos ─────
+  /** Primary photo (always equal to the first gallery photo). Stored on the user document for fast cards. */
+  profilePhoto: string;
+  /** How many gallery photos exist in the `userPhotos` collection. */
+  photoCount: number;
+  /** True when an ID photo for verification is stored in `userPhotos`. */
+  hasIdPhoto: boolean;
+  /** Not stored on the user document: attached to API responses that need the full gallery. */
+  photos?: string[];
+  /** Not stored on the user document: attached for admins reviewing a verification request. */
+  idPhotoUrl?: string;
+
+  // ───── Verification ─────
+  isVerified: boolean;
+  verificationStatus: string; // none | pending | verified | rejected
+  isAdmin: boolean;
+  isBlocked: boolean;
+  blockReason: string;
+
+  // ───── Subscription (required for men, free for women; see common/subscription.constants.ts) ─────
+  /** Plan id of the most recent purchase. */
+  subscriptionPlan: string;
+  /** Access to paid features lasts until this moment. */
+  subscriptionExpiresAt?: Date | null;
+
+  // ───── Account Status ─────
+  accountStatus: string; // active | paused | deleted
+  pausedAt?: Date | null;
+  deletedAt?: Date | null;
+  currentStatus: string; // online | busy | offline
+
+  // ───── Safety ─────
+  blockedUsers: BlockedEntry[];
+  reportCount: number;
+  lastActiveAt?: Date;
+  fcmToken: string;
+
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
+export type UserDoc = Doc<User>;
+
+/** Applied when a user is created (what the Mongoose schema defaults used to do). */
+export const USER_DEFAULTS = {
+  bio: '',
+  gender: '',
+  interestedIn: [] as string[],
+  lookingFor: '',
+  interests: [] as string[],
+  location: '',
+  profilePhoto: '',
+  photoCount: 0,
+  hasIdPhoto: false,
+  isVerified: false,
+  verificationStatus: 'none',
+  isAdmin: false,
+  isBlocked: false,
+  blockReason: '',
+  subscriptionPlan: '',
+  accountStatus: 'active',
+  currentStatus: 'offline',
+  blockedUsers: [] as BlockedEntry[],
+  reportCount: 0,
+  fcmToken: '',
+};
+
+/** One stored photo: a gallery slot (`<userId>_0` … `<userId>_5`) or the ID photo (`<userId>_id`). */
+export interface PhotoDoc {
+  userId: string;
+  data: string;
+  index?: number;
+}

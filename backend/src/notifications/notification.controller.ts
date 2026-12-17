@@ -25,14 +25,14 @@ export class NotificationController {
   }
 
   @Put(':id/read')
-  async markOneRead(@Param('id') id: string) {
-    await this.notifService.markOneRead(id);
+  async markOneRead(@Req() req, @Param('id') id: string) {
+    await this.notifService.markOneRead(req.user.userId, id);
     return { success: true };
   }
 
   @Delete(':id')
-  async deleteOne(@Param('id') id: string) {
-    await this.notifService.deleteOne(id);
+  async deleteOne(@Req() req, @Param('id') id: string) {
+    await this.notifService.deleteOne(req.user.userId, id);
     return { success: true };
   }
 }

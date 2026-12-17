@@ -1,33 +1,70 @@
 import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
-import { Message, MessageDocument, ChatRoom, ChatRoomDocument } from './chat.schema';
+import { FieldValue } from 'firebase-admin/firestore';
+import { Message, ChatRoom, MESSAGES_SUBCOLLECTION } from './chat.model';
+import { Match, makePairKey } from '../matching/match.model';
 import { UsersService } from '../users/users.service';
-import { Match, MatchDocument, makePairKey } from '../matching/match.schema';
+import { UserDoc } from '../users/user.model';
 import { ModerationService } from '../common/moderation.service';
+import {
+  COLLECTIONS,
+  Doc,
+  FirestoreService,
+  FsAlreadyExistsError,
+  FsCollection,
+  hydrate,
+  isValidId,
+} from '../firestore/firestore.service';
+
+/** The few user fields shown next to a chat room or message, like Mongoose's old `.populate(path, fields)`. */
+function pick(user: UserDoc | undefined, fields: string[], fallbackId: string) {
+  const out: Record<string, any> = { _id: user?._id || fallbackId };
+  if (user) for (const f of fields) out[f] = (user as any)[f];
+  return out;
+}
+
+const ROOM_USER_FIELDS = ['name', 'profilePhoto', 'isVerified', 'currentStatus'];
 
 @Injectable()
 export class ChatService {
+  private rooms: FsCollection<ChatRoom>;
+  private matches: FsCollection<Match>;
+
   constructor(
-    @InjectModel(Message.name) private messageModel: Model<MessageDocument>,
-    @InjectModel(ChatRoom.name) private chatRoomModel: Model<ChatRoomDocument>,
-    @InjectModel(Match.name) private matchModel: Model<MatchDocument>,
+    private fs: FirestoreService,
     private usersService: UsersService,
     private moderationService: ModerationService,
-  ) {}
+  ) {
+    this.rooms = fs.collection<ChatRoom>(COLLECTIONS.chatRooms);
+    this.matches = fs.collection<Match>(COLLECTIONS.matches);
+  }
+
+  private messagesOf(roomId: string): FsCollection<Message> {
+    return this.fs.collection<Message>(`${COLLECTIONS.chatRooms}/${roomId}/${MESSAGES_SUBCOLLECTION}`);
+  }
+
+  /** Replace participant ids with { _id, name, profilePhoto, ... } so the app can show who is in the room. */
+  private async populateRooms<R extends { participants: string[] }>(rooms: Doc<R>[]) {
+    const ids = [...new Set(rooms.flatMap((r) => r.participants))];
+    const users = new Map((await this.usersService.findManyByIds(ids)).map((u) => [u._id, u]));
+    return rooms.map((room) => ({
+      ...room,
+      participants: room.participants.map((id) => pick(users.get(id), ROOM_USER_FIELDS, id)),
+    }));
+  }
 
   // ───── Rooms ─────
 
   /** Chatting is only allowed between people who have matched (and have not unmatched). */
   async assertMatched(userId1: string, userId2: string): Promise<void> {
-    const match = await this.matchModel.findOne({ pairKey: makePairKey(userId1, userId2), isActive: true });
-    if (!match) throw new ForbiddenException('You can only chat with people you have matched with');
+    const match = await this.matches.get(makePairKey(userId1, userId2));
+    if (!match || !match.isActive) throw new ForbiddenException('You can only chat with people you have matched with');
   }
 
-  async getOrCreateRoom(userId1: string, userId2: string): Promise<ChatRoomDocument> {
+  async getOrCreateRoom(userId1: string, userId2: string): Promise<any> {
     if (userId1 === userId2) {
       throw new BadRequestException('Cannot create a chat room with yourself');
     }
+    if (!isValidId(userId1) || !isValidId(userId2)) throw new BadRequestException('Invalid user ID');
 
     // Check if either user has blocked the other
     const blocked1 = await this.usersService.isBlockedByUser(userId1, userId2);
@@ -36,74 +73,66 @@ export class ChatService {
       throw new ForbiddenException('Cannot initiate chat with this user');
     }
 
-    const existing = await this.chatRoomModel.findOne({
-      participants: {
-        $all: [new Types.ObjectId(userId1), new Types.ObjectId(userId2)],
-      },
-    }).populate('participants', 'name profilePhoto isVerified');
+    // One room per pair: its id is the pair key, so it can be fetched (or created) directly.
+    const roomId = makePairKey(userId1, userId2);
+    let room = await this.rooms.get(roomId);
 
-    if (existing) {
-      if (existing.isBlocked) {
-        throw new ForbiddenException('This conversation has been blocked');
+    if (room) {
+      if (room.isBlocked) throw new ForbiddenException('This conversation has been blocked');
+    } else {
+      try {
+        room = await this.rooms.create(
+          {
+            participants: [userId1, userId2],
+            isAnonymous: false,
+            identityRevealed: false,
+            revealRequests: [],
+            lastMessage: '',
+            messageCount: 0,
+            unread: {},
+            isBlocked: false,
+          },
+          roomId,
+        );
+      } catch (e) {
+        if (!(e instanceof FsAlreadyExistsError)) throw e;
+        room = await this.rooms.get(roomId); // created by a concurrent request
       }
-      return existing;
     }
 
-    const room = await this.chatRoomModel.create({
-      participants: [new Types.ObjectId(userId1), new Types.ObjectId(userId2)],
-      isAnonymous: false,
-    });
+    const [populated] = await this.populateRooms([room]);
+    return populated;
+  }
 
-    return this.chatRoomModel
-      .findById(room._id)
-      .populate('participants', 'name profilePhoto isVerified')
-      .exec();
+  /** True when `userId` is one of the two people in the room. */
+  async isParticipant(roomId: string, userId: string): Promise<boolean> {
+    const room = await this.rooms.get(roomId);
+    return !!room && room.participants.includes(userId);
   }
 
   async getUserRooms(userId: string): Promise<any[]> {
-    const rooms = await this.chatRoomModel
-      .find({
-        participants: new Types.ObjectId(userId),
-        isBlocked: false,
-      })
-      .sort({ lastMessageAt: -1 })
-      .populate('participants', 'name profilePhoto isVerified currentStatus')
-      .lean()
-      .exec();
+    const mine = (await this.rooms.findWhere([['participants', 'array-contains', userId]]))
+      .filter((r) => !r.isBlocked)
+      .sort((a, b) => (b.lastMessageAt?.getTime() || 0) - (a.lastMessageAt?.getTime() || 0));
 
-    // Add unread count to each room
-    return Promise.all(rooms.map(async (room) => {
-      const unreadCount = await this.messageModel.countDocuments({
-        roomId: room._id,
-        receiverId: new Types.ObjectId(userId),
-        isRead: false,
-      });
-      return { ...room, unreadCount };
-    }));
+    const populated = await this.populateRooms(mine);
+    // Add unread count to each room (kept on the room, so no messages need to be read).
+    return populated.map(({ unread, ...room }) => ({ ...room, unreadCount: unread?.[userId] || 0 }));
   }
 
-  async getRoomById(roomId: string, userId: string): Promise<ChatRoomDocument> {
-    const room = await this.chatRoomModel
-      .findById(roomId)
-      .populate('participants', 'name profilePhoto isVerified currentStatus')
-      .exec();
-    
+  async getRoomById(roomId: string, userId: string): Promise<any> {
+    const room = await this.rooms.get(roomId);
     if (!room) throw new NotFoundException('Room not found');
-    
-    const isParticipant = room.participants.some(p => p._id.toString() === userId);
-    if (!isParticipant) throw new ForbiddenException('You are not in this chat room');
-    
-    return room;
+
+    if (!room.participants.includes(userId)) throw new ForbiddenException('You are not in this chat room');
+
+    const [populated] = await this.populateRooms([room]);
+    return populated;
   }
 
   // ───── Messages ─────
 
-  async sendMessage(
-    roomId: string,
-    senderId: string,
-    receiverId: string,
-    messageText: string,
-  ): Promise<MessageDocument> {
+  async sendMessage(roomId: string, senderId: string, receiverId: string, messageText: string): Promise<Doc<Message>> {
     if (!messageText || messageText.trim().length === 0) {
       throw new BadRequestException('Message cannot be empty');
     }
@@ -111,13 +140,15 @@ export class ChatService {
       throw new BadRequestException('Message too long (max 2000 characters)');
     }
 
-    const room = await this.chatRoomModel.findById(roomId);
+    const room = await this.rooms.get(roomId);
     if (!room) throw new NotFoundException('Chat room not found');
     if (room.isBlocked) throw new ForbiddenException('This conversation has been blocked');
 
     // Verify sender is a participant
-    const isParticipant = room.participants.some(p => p.toString() === senderId);
-    if (!isParticipant) throw new ForbiddenException('You are not in this chat room');
+    if (!room.participants.includes(senderId)) throw new ForbiddenException('You are not in this chat room');
+
+    // The receiver is always the other person in the room, whatever the client claims.
+    const actualReceiver = room.participants.find((p) => p !== senderId) || receiverId;
 
     // AI-based Message Moderation
     const moderationResult = await this.moderationService.moderateMessage(messageText);
@@ -127,70 +158,96 @@ export class ChatService {
       );
     }
 
-    const msg = await this.messageModel.create({
-      senderId: new Types.ObjectId(senderId),
-      receiverId: new Types.ObjectId(receiverId),
-      roomId: new Types.ObjectId(roomId),
-      message: messageText.trim(),
+    const text = messageText.trim();
+    const now = new Date();
+    const messages = this.messagesOf(roomId);
+    const msgRef = messages.doc(messages.newId());
+    const body: Message = {
+      senderId,
+      receiverId: actualReceiver,
+      roomId,
+      message: text,
       isAnonymous: room.isAnonymous,
-      timestamp: new Date(),
-    });
+      isRead: false,
+      messageType: 'text',
+      timestamp: now,
+      createdAt: now,
+      updatedAt: now,
+    };
 
-    // Update room metadata
-    await this.chatRoomModel.findByIdAndUpdate(roomId, {
-      lastMessage: messageText.trim().slice(0, 100),
-      lastMessageAt: new Date(),
-      $inc: { messageCount: 1 },
+    // The message and the room's summary/unread counter change together or not at all.
+    const batch = this.fs.db.batch();
+    batch.create(msgRef, body as any);
+    batch.update(this.rooms.doc(roomId), {
+      lastMessage: text.slice(0, 100),
+      lastMessageAt: now,
+      messageCount: FieldValue.increment(1),
+      [`unread.${actualReceiver}`]: FieldValue.increment(1),
+      updatedAt: now,
     });
+    await batch.commit();
 
-    return msg;
+    return { ...body, _id: msgRef.id };
   }
 
-  async getMessages(roomId: string, limit = 50, skip = 0): Promise<MessageDocument[]> {
-    if (!Types.ObjectId.isValid(roomId)) throw new BadRequestException('Invalid room ID');
+  /** A message the way clients receive it: with the sender's name and photo filled in. */
+  async toClientMessage(message: Doc<Message>) {
+    const sender = await this.usersService.findManyByIds([message.senderId]);
+    return { ...message, senderId: pick(sender[0], ['name', 'profilePhoto'], message.senderId) };
+  }
 
-    const safeLimit = Math.min(100, Math.max(1, limit));
+  async getMessages(roomId: string, userId: string, limit = 50, skip = 0): Promise<any[]> {
+    if (!isValidId(roomId)) throw new BadRequestException('Invalid room ID');
 
-    return this.messageModel
-      .find({ roomId: new Types.ObjectId(roomId) })
-      .sort({ timestamp: -1 })
-      .skip(skip)
+    // Only people in the room may read it.
+    const room = await this.rooms.get(roomId);
+    if (!room) throw new NotFoundException('Room not found');
+    if (!room.participants.includes(userId)) throw new ForbiddenException('You are not in this chat room');
+
+    const safeLimit = Math.min(100, Math.max(1, Number.isFinite(limit) ? limit : 50));
+    const safeSkip = Math.max(0, Number.isFinite(skip) ? skip : 0);
+
+    const snap = await this.messagesOf(roomId)
+      .ref.orderBy('timestamp', 'desc')
+      .offset(safeSkip)
       .limit(safeLimit)
-      .populate('senderId', 'name profilePhoto')
-      .exec();
+      .get();
+    const messages = snap.docs.map((d) => hydrate<Message>(d));
+
+    const senders = new Map(
+      (await this.usersService.findManyByIds([...new Set(messages.map((m) => m.senderId))])).map((u) => [u._id, u]),
+    );
+    return messages.map((m) => ({ ...m, senderId: pick(senders.get(m.senderId), ['name', 'profilePhoto'], m.senderId) }));
   }
 
   // ───── Read Receipts ─────
 
   async markAsRead(roomId: string, userId: string): Promise<void> {
-    await this.messageModel.updateMany(
-      {
-        roomId: new Types.ObjectId(roomId),
-        receiverId: new Types.ObjectId(userId),
-        isRead: false,
-      },
-      { isRead: true },
-    );
+    if (!isValidId(roomId)) return;
+    const room = await this.rooms.get(roomId);
+    if (!room || !room.participants.includes(userId)) return;
+
+    const unread = await this.messagesOf(roomId).findWhere([['isRead', '==', false]]);
+    const mine = unread.filter((m) => m.receiverId === userId);
+    const messages = this.messagesOf(roomId);
+    await this.fs.batchPatch(mine.map((m) => messages.doc(m._id)), { isRead: true });
+
+    await this.rooms.patch(roomId, { [`unread.${userId}`]: 0 });
   }
 
   async getUnreadCount(userId: string): Promise<number> {
-    return this.messageModel.countDocuments({
-      receiverId: new Types.ObjectId(userId),
-      isRead: false,
-    });
+    const rooms = await this.rooms.findWhere([['participants', 'array-contains', userId]]);
+    return rooms.reduce((sum, r) => sum + (r.unread?.[userId] || 0), 0);
   }
 
   // ───── Room-level Blocking ─────
 
-  async blockRoom(roomId: string, userId: string): Promise<ChatRoomDocument> {
-    const room = await this.chatRoomModel.findById(roomId);
+  async blockRoom(roomId: string, userId: string): Promise<any> {
+    const room = await this.rooms.get(roomId);
     if (!room) throw new NotFoundException('Room not found');
 
-    const isParticipant = room.participants.some(p => p.toString() === userId);
-    if (!isParticipant) throw new ForbiddenException('You are not in this chat room');
+    if (!room.participants.includes(userId)) throw new ForbiddenException('You are not in this chat room');
 
-    room.isBlocked = true;
-    room.blockedBy = new Types.ObjectId(userId);
-    return room.save();
+    return this.rooms.update(roomId, { isBlocked: true, blockedBy: userId });
   }
 }

@@ -1,6 +1,4 @@
-import { Module, OnModuleInit } from '@nestjs/common';
-import { MongooseModule, InjectConnection } from '@nestjs/mongoose';
-import { Connection } from 'mongoose';
+import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { EventEmitterModule } from '@nestjs/event-emitter';
@@ -13,14 +11,12 @@ import { MatchingModule } from './matching/matching.module';
 import { AdminModule } from './admin/admin.module';
 import { NotificationsModule } from './notifications/notification.module';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module';
+import { FirestoreModule } from './firestore/firestore.module';
 
 @Module({
   imports: [
-    // Database
-    MongooseModule.forRoot(
-      process.env.MONGO_URI || 'mongodb+srv://azamali1001199_db_user:Azamali9319@cluster0.cwuhc7f.mongodb.net/rentme?retryWrites=true&w=majority',
-      { autoIndex: true },
-    ),
+    // Database: Cloud Firestore (global, so every service can inject FirestoreService)
+    FirestoreModule,
 
     // JWT — global so every module can inject JwtService
     JwtModule.register({
@@ -51,15 +47,4 @@ import { SubscriptionsModule } from './subscriptions/subscriptions.module';
     { provide: APP_GUARD, useClass: ThrottlerGuard },
   ],
 })
-export class AppModule implements OnModuleInit {
-  constructor(@InjectConnection() private readonly connection: Connection) {}
-
-  onModuleInit() {
-    this.connection.on('connected', () => {
-      console.log('✅ MongoDB Connected successfully to database:', this.connection.db.databaseName);
-    });
-    this.connection.on('error', (err) => {
-      console.error('❌ MongoDB Connection error:', err);
-    });
-  }
-}
+export class AppModule {}

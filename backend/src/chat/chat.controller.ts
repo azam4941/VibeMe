@@ -32,11 +32,13 @@ export class ChatController {
   @UseGuards(SubscriptionGuard)
   async getMessages(
     @Param('roomId') roomId: string,
+    @Req() req,
     @Query('limit') limit?: string,
     @Query('skip') skip?: string,
   ) {
     return this.chatService.getMessages(
       roomId,
+      req.user.userId,
       limit ? Number(limit) : 50,
       skip ? Number(skip) : 0,
     );

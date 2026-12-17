@@ -1,18 +1,27 @@
-import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
+import { Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { Model, Types } from 'mongoose';
-import { Notification, NotificationDocument } from './notification.schema';
-import { User, UserDocument } from '../users/user.schema';
 import * as admin from 'firebase-admin';
+import { Notification } from './notification.model';
+import { User } from '../users/user.model';
+import { COLLECTIONS, Doc, FirestoreService, FsCollection } from '../firestore/firestore.service';
+
+/** Notifications older than the newest KEEP are removed once a user has more than PRUNE_ABOVE of them. */
+const PRUNE_ABOVE = 200;
+const KEEP = 100;
 
 @Injectable()
 export class NotificationService {
+  private readonly logger = new Logger(NotificationService.name);
+  private notifications: FsCollection<Notification>;
+  private users: FsCollection<User>;
+
   constructor(
-    @InjectModel(Notification.name) private notifModel: Model<NotificationDocument>,
-    @InjectModel(User.name) private userModel: Model<UserDocument>,
+    private fs: FirestoreService,
     private eventEmitter: EventEmitter2,
-  ) {}
+  ) {
+    this.notifications = fs.collection<Notification>(COLLECTIONS.notifications);
+    this.users = fs.collection<User>(COLLECTIONS.users);
+  }
 
   async create(
     userId: string,
@@ -20,20 +29,13 @@ export class NotificationService {
     title: string,
     body: string,
     data: Record<string, any> = {},
-  ): Promise<NotificationDocument> {
-    const notif = await this.notifModel.create({
-      userId: new Types.ObjectId(userId),
-      type,
-      title,
-      body,
-      data,
-      isRead: false,
-    });
+  ): Promise<Doc<Notification>> {
+    const notif = await this.notifications.create({ userId, type, title, body, data, isRead: false });
     this.eventEmitter.emit('notification.created', notif);
 
     // Send FCM Push Notification if token exists
     try {
-      const user = await this.userModel.findById(userId).select('fcmToken').exec();
+      const user = await this.users.get(userId);
       if (user && user.fcmToken) {
         const message = {
           notification: { title, body },
@@ -53,43 +55,54 @@ export class NotificationService {
         };
 
         await admin.messaging().send(message);
-        console.log(`🚀 FCM Push sent to user ${userId}`);
+        this.logger.log(`FCM push sent to user ${userId}`);
       }
     } catch (error) {
-      console.error('❌ Failed to send FCM push:', error.message);
+      this.logger.error(`Failed to send FCM push: ${error.message}`);
     }
 
     return notif;
   }
 
   async getUserNotifications(userId: string, limit = 50) {
-    return this.notifModel
-      .find({ userId: new Types.ObjectId(userId) })
-      .sort({ createdAt: -1 })
-      .limit(limit)
-      .exec();
+    const all = await this.notifications.findWhere([['userId', '==', userId]]);
+    all.sort((a, b) => (b.createdAt?.getTime() || 0) - (a.createdAt?.getTime() || 0));
+
+    if (all.length > PRUNE_ABOVE) {
+      // Housekeeping, off the request path: keep the newest KEEP.
+      this.fs
+        .batchDelete(all.slice(KEEP).map((n) => this.notifications.doc(n._id)))
+        .catch((e) => this.logger.warn(`Notification cleanup failed: ${e.message}`));
+    }
+    return all.slice(0, limit);
   }
 
   async getUnreadCount(userId: string): Promise<number> {
-    return this.notifModel.countDocuments({
-      userId: new Types.ObjectId(userId),
-      isRead: false,
-    });
+    return this.notifications.count([
+      ['userId', '==', userId],
+      ['isRead', '==', false],
+    ]);
   }
 
   async markAllRead(userId: string): Promise<void> {
-    await this.notifModel.updateMany(
-      { userId: new Types.ObjectId(userId), isRead: false },
+    await this.notifications.patchWhere(
+      [
+        ['userId', '==', userId],
+        ['isRead', '==', false],
+      ],
       { isRead: true },
     );
   }
 
-  async markOneRead(notifId: string): Promise<void> {
-    await this.notifModel.findByIdAndUpdate(notifId, { isRead: true });
+  /** Only the owner may change or remove a notification. */
+  async markOneRead(userId: string, notifId: string): Promise<void> {
+    const notif = await this.notifications.get(notifId);
+    if (notif && notif.userId === userId) await this.notifications.patch(notifId, { isRead: true });
   }
 
-  async deleteOne(notifId: string): Promise<void> {
-    await this.notifModel.findByIdAndDelete(notifId);
+  async deleteOne(userId: string, notifId: string): Promise<void> {
+    const notif = await this.notifications.get(notifId);
+    if (notif && notif.userId === userId) await this.notifications.delete(notifId);
   }
 
   // ─── Convenience methods for triggering notifications ───

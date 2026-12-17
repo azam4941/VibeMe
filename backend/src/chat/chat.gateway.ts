@@ -9,11 +9,8 @@ import {
 } from '@nestjs/websockets';
 import { OnEvent } from '@nestjs/event-emitter';
 import { Server, Socket } from 'socket.io';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
 import { ChatService } from './chat.service';
 import { NotificationService } from '../notifications/notification.service';
-import { Message, MessageDocument } from './chat.schema';
 import { JwtService } from '@nestjs/jwt';
 import { UsersService } from '../users/users.service';
 import { hasFullAccess } from '../common/subscription.constants';
@@ -38,7 +35,6 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     private notificationService: NotificationService,
     private jwtService: JwtService,
     private usersService: UsersService,
-    @InjectModel(Message.name) private messageModel: Model<MessageDocument>,
   ) {}
 
   handleConnection(client: Socket) {
@@ -107,6 +103,13 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @MessageBody() data: { roomId: string },
   ) {
     if (!data?.roomId) return;
+    // Only the people in a conversation may listen to it. Room ids are derived from the two user ids, so they
+    // are not secret: membership has to be checked against the signed-in user behind this socket.
+    const userId = client.data?.userId;
+    if (!userId || !(await this.chatService.isParticipant(data.roomId, userId))) {
+      client.emit('room-join-error', { roomId: data.roomId, error: 'You are not in this chat room' });
+      return;
+    }
     await client.join(data.roomId);
     console.log(`📌 Socket ${client.id} joined room: ${data.roomId}`);
     // Confirm join back to client
@@ -156,20 +159,18 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       console.log(`✅ Message saved: ${message._id}`);
 
       // Populate sender info before broadcasting
-      const populated = await this.messageModel
-        .findById(message._id)
-        .populate('senderId', 'name profilePhoto')
-        .lean()
-        .exec();
+      const populated = await this.chatService.toClientMessage(message);
 
-      const msgToSend = populated || message;
+      const msgToSend = populated;
+      // Whoever the client claimed as receiver, the message goes to the other person in the room.
+      const receiverId = message.receiverId;
 
       // Broadcast to everyone in the room (including sender)
       this.server.to(data.roomId).emit('new-message', msgToSend);
       console.log(`📡 Broadcast new-message to room: ${data.roomId}`);
 
       // Notify receiver personally (for room list updates)
-      const receiverSocketId = this.connectedUsers.get(data.receiverId);
+      const receiverSocketId = this.connectedUsers.get(receiverId);
       if (receiverSocketId) {
         this.server.to(receiverSocketId).emit('message-notification', {
           roomId: data.roomId,
@@ -184,7 +185,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       // Create notification in DB
       try {
         const senderName = (populated as any)?.senderId?.name || 'Someone';
-        await this.notificationService.notifyNewMessage(data.receiverId, senderName);
+        await this.notificationService.notifyNewMessage(receiverId, senderName);
       } catch (e) {
         console.error('Failed to create notification:', e.message);
       }
@@ -234,8 +235,10 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @MessageBody() data: { roomId: string; userId: string },
   ) {
     if (!data?.roomId || !data?.userId) return;
-    await this.chatService.markAsRead(data.roomId, data.userId);
-    this.server.to(data.roomId).emit('messages-read', { roomId: data.roomId, userId: data.userId });
+    // Trust the signed-in user behind the socket over whatever id the client claims.
+    const userId = client.data?.userId || data.userId;
+    await this.chatService.markAsRead(data.roomId, userId);
+    this.server.to(data.roomId).emit('messages-read', { roomId: data.roomId, userId });
   }
 
   // ─── WebRTC Signaling ───

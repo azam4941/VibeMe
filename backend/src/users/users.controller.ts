@@ -12,7 +12,7 @@ export class UsersController {
   @UseGuards(JwtAuthGuard)
   @Get('me')
   async getMyProfile(@Req() req) {
-    return this.usersService.findById(req.user.userId);
+    return this.usersService.withPhotos(await this.usersService.findById(req.user.userId));
   }
 
   @UseGuards(JwtAuthGuard)
@@ -24,7 +24,7 @@ export class UsersController {
   @UseGuards(JwtAuthGuard)
   @Put('me/verify-request')
   async requestVerification(@Req() req, @Body() dto: { idPhotoUrl: string }) {
-    return this.usersService.requestVerification(req.user.userId, dto.idPhotoUrl);
+    return this.usersService.withPhotos(await this.usersService.requestVerification(req.user.userId, dto.idPhotoUrl));
   }
 
   // ───── User-level block (personal blocklist) ─────
@@ -32,13 +32,13 @@ export class UsersController {
   @UseGuards(JwtAuthGuard)
   @Post('me/block')
   async blockUser(@Req() req, @Body() dto: BlockUserDto) {
-    return this.usersService.blockUserByUser(req.user.userId, dto.userId, dto.reason || '');
+    return this.usersService.withPhotos(await this.usersService.blockUserByUser(req.user.userId, dto.userId, dto.reason || ''));
   }
 
   @UseGuards(JwtAuthGuard)
   @Post('me/unblock')
   async unblockUser(@Req() req, @Body() dto: { userId: string }) {
-    return this.usersService.unblockUserByUser(req.user.userId, dto.userId);
+    return this.usersService.withPhotos(await this.usersService.unblockUserByUser(req.user.userId, dto.userId));
   }
 
   // ───── Account Pause / Delete ─────
@@ -46,13 +46,13 @@ export class UsersController {
   @UseGuards(JwtAuthGuard)
   @Put('me/pause')
   async pauseAccount(@Req() req) {
-    return this.usersService.pauseAccount(req.user.userId);
+    return this.usersService.withPhotos(await this.usersService.pauseAccount(req.user.userId));
   }
 
   @UseGuards(JwtAuthGuard)
   @Put('me/resume')
   async resumeAccount(@Req() req) {
-    return this.usersService.resumeAccount(req.user.userId);
+    return this.usersService.withPhotos(await this.usersService.resumeAccount(req.user.userId));
   }
 
   @UseGuards(JwtAuthGuard)
@@ -82,6 +82,6 @@ export class UsersController {
       return { error: 'User not available', _id: id };
     }
 
-    return this.usersService.getPublicProfile(user);
+    return await this.usersService.getPublicProfile(user);
   }
 }
