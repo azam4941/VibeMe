@@ -1,0 +1,61 @@
+/* UpdateBanner — "a new version is ready" */
+.update-banner {
+  position: fixed;
+  z-index: 1200;
+  top: calc(12px + var(--safe-top, 0px));
+  left: 12px;
+  right: 12px;
+  max-width: 416px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 12px 12px 14px;
+  border-radius: var(--radius-lg);
+  background: var(--navy3);
+  border: 1px solid var(--border-accent);
+  box-shadow: var(--shadow-lg);
+  animation: slideDown 0.3s ease-out;
+}
+.ub-icon {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: var(--btn-gradient);
+}
+.ub-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ub-text strong { font-size: var(--fs-md); color: var(--text1); line-height: 1.25; }
+.ub-text span { font-size: var(--fs-xs); color: var(--text2); line-height: 1.35; }
+.ub-btn {
+  flex-shrink: 0;
+  padding: 10px 14px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--btn-gradient);
+  color: #fff;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.ub-btn:active { transform: scale(0.97); }
+.ub-close {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: reduce) {
+  .update-banner { animation: none; }
+}

@@ -7,6 +7,7 @@ import {
 import api from '../services/api';
 import AccountSettingsModal from '../components/AccountSettingsModal';
 import { calculateAge, goalLabel, getInitials } from '../utils/profile';
+import { BUILD_ID } from '../services/liveUpdate';
 import { needsSubscription, hasActiveSubscription, formatDate } from '../utils/subscription';
 import './ProfilePage.css';
 
@@ -211,6 +212,8 @@ const ProfilePage = () => {
           <div className="mmi-icon" style={{ background: 'rgba(255,59,93,0.12)' }}><LogOut size={18} color="var(--red)" /></div>
           <div className="mmi-text"><div className="mmi-title" style={{ color: 'var(--red)' }}>Sign Out</div></div>
         </div>
+
+        <p className="mp-version">VibeMe · version {BUILD_ID}</p>
       </div>
 
       <AccountSettingsModal

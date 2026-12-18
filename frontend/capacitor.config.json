@@ -2,5 +2,15 @@
   "appId": "com.azam.rentme",
   "appName": "VibeMe",
   "webDir": "dist",
-  "server": {}
+  "server": {},
+  "plugins": {
+    "CapacitorUpdater": {
+      "autoUpdate": false,
+      "statsUrl": "",
+      "updateUrl": "",
+      "channelUrl": "",
+      "resetWhenUpdate": true,
+      "appReadyTimeout": 15000
+    }
+  }
 }

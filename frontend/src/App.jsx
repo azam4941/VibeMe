@@ -6,6 +6,7 @@ import { AlertProvider } from './context/AlertContext';
 import { NotificationProvider } from './context/NotificationContext';
 import Layout from './components/Layout';
 import NotificationToast from './components/NotificationToast';
+import UpdateBanner from './components/UpdateBanner';
 import LoginPage from './pages/LoginPage';
 import ProfileSetupPage from './pages/ProfileSetupPage';
 import DiscoverPage from './pages/DiscoverPage';
@@ -153,6 +154,7 @@ export default function App() {
         <AuthProvider>
           <AuthenticatedApp />
         </AuthProvider>
+        <UpdateBanner />
       </AlertProvider>
     </BrowserRouter>
   );
