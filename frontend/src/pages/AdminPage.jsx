@@ -310,7 +310,7 @@ const AdminPage = () => {
                 className="verifications-container glass p-24"
               >
                 <h3>Pending Identity Verifications</h3>
-                <p className="text-muted text-sm mb-24">Review government IDs and verify users to keep VibeMe safe and compliant.</p>
+                <p className="text-muted text-sm mb-24">Review government IDs and verify users to keep PetaloMe safe and compliant.</p>
                 
                 {verifications.length === 0 ? (
                   <div className="empty-state card glass">

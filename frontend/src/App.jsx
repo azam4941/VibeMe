@@ -35,7 +35,7 @@ function BootSplashGate() {
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated, loading } = useAuth();
-  if (loading) return <div className="loading-page"><div className="spinner" /><span className="logo">Vibe<span style={{color:'var(--purple-light)'}}>Me</span></span></div>;
+  if (loading) return <div className="loading-page"><div className="spinner" /><span className="logo">Petalo<span style={{color:'var(--purple-light)'}}>Me</span></span></div>;
   return isAuthenticated ? children : <Navigate to="/login" />;
 }
 

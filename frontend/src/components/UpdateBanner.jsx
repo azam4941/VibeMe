@@ -43,7 +43,7 @@ const UpdateBanner = () => {
   }, []);
 
   useEffect(() => {
-    console.log('[VibeMe] build', BUILD_ID);
+    console.log('[PetaloMe] build', BUILD_ID);
     markAppReady();
 
     const first = setTimeout(check, FIRST_CHECK_DELAY_MS);

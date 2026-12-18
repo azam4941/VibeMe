@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Demo-profile generator for the VibeMe dating app: 100 women + 100 men (all adults, ages 21-38).
+ * Demo-profile generator for the PetaloMe dating app: 100 women + 100 men (all adults, ages 21-38).
  * The generated profiles are fictional DEV/DEMO data. Do not load them into a live database.
  *
  * Usage (run from /backend):

@@ -94,7 +94,7 @@ const DiscoverPage = () => {
   return (
     <div className="deck-page page">
       <header className="deck-header">
-        <div className="deck-logo">Vibe<span>Me</span></div>
+        <div className="deck-logo">Petalo<span>Me</span></div>
         <div className="deck-header-actions">
           <button className={`deck-icon-btn ${filtersActive ? 'active' : ''}`} onClick={openFilters} aria-label="Filters">
             <SlidersHorizontal size={18} />

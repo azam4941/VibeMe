@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><defs><radialGradient id="bg" cx="50%" cy="22%" r="90%"><stop offset="0" stop-color="#4A1838"/><stop offset="1" stop-color="#1A0A17"/></radialGradient><clipPath id="shape"><rect width="512" height="512" rx="112.64"/></clipPath></defs><g clip-path="url(#shape)"><rect width="512" height="512" fill="url(#bg)"/><g transform="translate(256 256) scale(1.2138601823708206)">
-  <!-- VibeMe mark: five petals around a heart. Petal radius is 164.5 units. -->
+  <!-- PetaloMe mark: five petals around a heart. Petal radius is 164.5 units. -->
   <defs>
     <linearGradient id="petal" x1="0" y1="1" x2="0" y2="0">
       <stop offset="0" stop-color="#C72A62"/>

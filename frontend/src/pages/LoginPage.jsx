@@ -195,7 +195,7 @@ const LoginPage = () => {
 
         <div className="welcome-hero">
           <div className="welcome-logo"><Heart size={38} fill="currentColor" strokeWidth={1.5} /></div>
-          <h1 className="welcome-title">Vibe<span>Me</span></h1>
+          <h1 className="welcome-title">Petalo<span>Me</span></h1>
           <p className="welcome-tag">Meet people who get your vibe</p>
           <p className="welcome-sub">Swipe, match and start a real conversation.</p>
         </div>
@@ -228,7 +228,7 @@ const LoginPage = () => {
           )}
 
           <p className="login-terms">
-            VibeMe is for adults aged 18 and over. By continuing you confirm you are 18+ and agree to our <span>Terms of Service</span> and <span>Privacy Policy</span>.
+            PetaloMe is for adults aged 18 and over. By continuing you confirm you are 18+ and agree to our <span>Terms of Service</span> and <span>Privacy Policy</span>.
           </p>
         </div>
       </div>

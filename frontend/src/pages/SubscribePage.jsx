@@ -85,7 +85,7 @@ const SubscribePage = () => {
         order_id: order.orderId,
         amount: order.amount,
         currency: order.currency,
-        name: 'VibeMe',
+        name: 'PetaloMe',
         description: `${order.plan.label} subscription`,
         prefill: { contact: user?.phoneNumber || '', email: user?.email || '' },
         theme: { color: getComputedStyle(document.documentElement).getPropertyValue('--purple').trim() || '#E23D6D' },
@@ -128,11 +128,11 @@ const SubscribePage = () => {
           <button className="sub-back" onClick={() => navigate(-1)} aria-label="Back"><ArrowLeft size={20} /></button>
         )}
         <div className="sub-crown"><Crown size={28} /></div>
-        <h1 className="sub-title">{canLeave ? 'Your subscription' : 'Unlock VibeMe'}</h1>
+        <h1 className="sub-title">{canLeave ? 'Your subscription' : 'Unlock PetaloMe'}</h1>
         <p className="sub-sub">
           {canLeave
             ? 'Add more time any time. It stacks on what you have left.'
-            : 'VibeMe is free for women. Subscribe to start swiping, matching and chatting.'}
+            : 'PetaloMe is free for women. Subscribe to start swiping, matching and chatting.'}
         </p>
       </div>
 
