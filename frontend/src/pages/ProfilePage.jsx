@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import api from '../services/api';
 import AccountSettingsModal from '../components/AccountSettingsModal';
+import ThemePicker from '../components/ThemePicker';
 import { calculateAge, goalLabel, getInitials } from '../utils/profile';
 import { needsSubscription, hasActiveSubscription, formatDate } from '../utils/subscription';
 import './ProfilePage.css';
@@ -85,9 +86,9 @@ const ProfilePage = () => {
 
   const menuItems = [
     subscriptionItem,
-    { icon: <User size={18} />, iconBg: 'rgba(123,47,255,0.15)', iconColor: '#A78BFA', title: 'Edit Profile', sub: 'Photos, bio, interests, preferences', route: '/setup' },
+    { icon: <User size={18} />, iconBg: 'rgba(var(--primary-rgb),0.15)', iconColor: 'var(--purple-light)', title: 'Edit Profile', sub: 'Photos, bio, interests, preferences', route: '/setup' },
     { icon: <Eye size={18} />, iconBg: 'rgba(0,230,164,0.15)', iconColor: '#00E6A4', title: 'Preview Profile', sub: 'See how others see you', route: `/user/${user?._id}` },
-    { icon: <Shield size={18} />, iconBg: 'rgba(147,51,234,0.15)', iconColor: '#A855F7', title: 'Verification', sub: verifySub },
+    { icon: <Shield size={18} />, iconBg: 'rgba(var(--primary-rgb),0.15)', iconColor: 'var(--pink)', title: 'Verification', sub: verifySub },
   ];
 
   return (
@@ -183,11 +184,18 @@ const ProfilePage = () => {
           ))}
         </div>
 
+        {/* Look and feel */}
+        <div className="mp-theme card">
+          <div className="mmi-title">Look &amp; feel</div>
+          <div className="mmi-sub">Pick the colours that feel like you.</div>
+          <ThemePicker />
+        </div>
+
         {/* Account Management */}
         <div className="mp-account-section card">
           <div className="mp-menu-item" onClick={() => setShowAccountModal(true)}>
-            <div className="mmi-icon" style={{ background: 'rgba(123,47,255,0.12)' }}>
-              {isPaused ? <Play size={18} color="#A78BFA" /> : <PauseCircle size={18} color="#A78BFA" />}
+            <div className="mmi-icon" style={{ background: 'rgba(var(--primary-rgb),0.12)', color: 'var(--purple-light)' }}>
+              {isPaused ? <Play size={18} /> : <PauseCircle size={18} />}
             </div>
             <div className="mmi-text">
               <div className="mmi-title">{isPaused ? 'Resume Account' : 'Pause Account'}</div>

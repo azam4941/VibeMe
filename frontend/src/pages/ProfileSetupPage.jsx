@@ -3,13 +3,20 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Camera, ArrowLeft, MapPin, AlertCircle, CheckCircle, X, Plus } from 'lucide-react';
 import api from '../services/api';
+import DobInput from '../components/DobInput';
 import {
   GENDER_OPTIONS, INTERESTED_IN_OPTIONS, GOAL_OPTIONS, INTEREST_OPTIONS,
-  MAX_PHOTOS, MIN_AGE, MAX_AGE, calculateAge, toDateInputValue, maxDobForAdult, isProfileComplete,
+  MAX_PHOTOS, MIN_AGE, MAX_AGE, calculateAge, toDateInputValue, isProfileComplete,
 } from '../utils/profile';
 import './ProfileSetupPage.css';
 
 const STEP_TITLES = ['About you', 'Who do you want to meet?', 'Show your best self', 'Your interests'];
+const STEP_INTROS = [
+  'Just the basics. It takes less than a minute.',
+  'This helps us show you the right people.',
+  'Great photos and a short bio get more matches.',
+  'Pick a few things you love. They make great conversation starters.',
+];
 
 const ProfileSetupPage = () => {
   const navigate = useNavigate();
@@ -21,6 +28,7 @@ const ProfileSetupPage = () => {
   const [name, setName] = useState(user?.name === 'New User' ? '' : (user?.name || ''));
   const [gender, setGender] = useState(user?.gender || '');
   const [dob, setDob] = useState(toDateInputValue(user?.dateOfBirth));
+  const [dobStatus, setDobStatus] = useState(user?.dateOfBirth && toDateInputValue(user.dateOfBirth) ? 'valid' : 'empty');
   const [interestedIn, setInterestedIn] = useState(user?.interestedIn || []);
   const [lookingFor, setLookingFor] = useState(user?.lookingFor || '');
   const [photos, setPhotos] = useState(user?.photos?.length ? user.photos : (user?.profilePhoto ? [user.profilePhoto] : []));
@@ -105,7 +113,11 @@ const ProfileSetupPage = () => {
       else if (name.trim().length < 2) errs.name = 'Name must be at least 2 characters';
       else if (name.trim().length > 50) errs.name = 'Name must be under 50 characters';
       if (!gender) errs.gender = 'Please choose one';
-      if (!dob) errs.dob = 'Date of birth is required';
+      if (!dob) {
+        errs.dob = dobStatus === 'partial' ? 'Please fill in the day, month and year'
+          : dobStatus === 'invalid' ? 'That date doesn’t look right. Please check it.'
+          : 'Date of birth is required';
+      }
       else if (age === null || age > MAX_AGE) errs.dob = 'Please enter a valid date of birth';
       else if (age < MIN_AGE) errs.dob = `You must be at least ${MIN_AGE} years old to use VibeMe`;
     }
@@ -154,54 +166,59 @@ const ProfileSetupPage = () => {
       <div className="setup-header">
         <div className="setup-top-row">
           {(!isFirstTime || formStep > 1) ? (
-            <button className="back-btn" onClick={handleBack}><ArrowLeft size={20} /></button>
-          ) : <div style={{ width: 36 }} />}
-          <div className="setup-steps">
+            <button type="button" className="setup-back" onClick={handleBack} aria-label="Back"><ArrowLeft size={22} /></button>
+          ) : <div className="setup-back-spacer" />}
+          <div className="setup-steps" role="progressbar" aria-valuemin={1} aria-valuemax={4} aria-valuenow={formStep}>
             {[1, 2, 3, 4].map((s) => (
               <div key={s} className={`step-dot ${s < formStep ? 'done' : ''} ${s === formStep ? 'active' : ''}`} />
             ))}
           </div>
         </div>
-        <h2 className="setup-title">{isFirstTime ? 'Welcome to VibeMe ✨' : 'Edit your profile'}</h2>
-        <p className="setup-sub">Step {formStep} of 4 — {STEP_TITLES[formStep - 1]}</p>
+        <h2 className="setup-title">{isFirstTime ? 'Welcome to VibeMe' : 'Edit your profile'}</h2>
+        <p className="setup-sub">Step {formStep} of 4 · {STEP_TITLES[formStep - 1]}</p>
       </div>
 
       <div className="setup-body">
         {saveError && (
-          <div className="setup-error-banner"><AlertCircle size={16} /><span>{saveError}</span></div>
+          <div className="setup-error-banner"><AlertCircle size={18} /><span>{saveError}</span></div>
         )}
         {saveSuccess && (
-          <div className="setup-success-banner"><CheckCircle size={16} /><span>Profile saved!</span></div>
+          <div className="setup-success-banner"><CheckCircle size={18} /><span>Profile saved!</span></div>
         )}
+
+        <p className="setup-intro">{STEP_INTROS[formStep - 1]}</p>
 
         {/* ───── Step 1: About you ───── */}
         {formStep === 1 && (
-          <div className="animate-slideUp">
+          <div className="setup-step animate-slideUp">
             <div className="input-group">
-              <label className="ig-label">YOUR FIRST NAME *</label>
+              <label className="ig-label" htmlFor="setup-name">Your first name</label>
               <input
+                id="setup-name"
                 className={`ig-input ${errors.name ? 'ig-input-error' : ''}`}
                 placeholder="e.g. Priya"
+                autoComplete="given-name"
                 value={name}
                 onChange={(e) => { setName(e.target.value); clearError('name'); }}
                 maxLength={50}
               />
-              {errors.name && <div className="field-error"><AlertCircle size={12} /> {errors.name}</div>}
+              {errors.name && <div className="field-error"><AlertCircle size={14} /> {errors.name}</div>}
             </div>
 
             <div className="input-group">
-              <label className="ig-label">I AM *</label>
-              <div className="choice-row">
+              <span className="ig-label" id="setup-gender-label">I am</span>
+              <div className="choice-row" role="group" aria-labelledby="setup-gender-label">
                 {GENDER_OPTIONS.map((g) => (
                   <button key={g.value} type="button" className={`choice-btn ${gender === g.value ? 'sel' : ''}`}
                     disabled={genderLocked}
+                    aria-pressed={gender === g.value}
                     onClick={() => { setGender(g.value); clearError('gender'); }}>
                     {g.label}
                   </button>
                 ))}
               </div>
-              {errors.gender && <div className="field-error"><AlertCircle size={12} /> {errors.gender}</div>}
-              <div className="field-hint" style={{ textAlign: 'left' }}>
+              {errors.gender && <div className="field-error"><AlertCircle size={14} /> {errors.gender}</div>}
+              <div className="field-hint">
                 {genderLocked
                   ? 'Your gender can’t be changed once it is set.'
                   : 'Choose carefully: you can’t change this later. VibeMe is free for women; men subscribe to swipe, match and chat.'}
@@ -209,43 +226,46 @@ const ProfileSetupPage = () => {
             </div>
 
             <div className="input-group">
-              <label className="ig-label">DATE OF BIRTH * (you must be 18+)</label>
-              <input
-                type="date"
-                className={`ig-input ${errors.dob ? 'ig-input-error' : ''}`}
+              <span className="ig-label" id="setup-dob-label">Date of birth <span className="ig-note">(you must be 18+)</span></span>
+              <DobInput
                 value={dob}
-                max={maxDobForAdult()}
-                onChange={(e) => { setDob(e.target.value); clearError('dob'); }}
+                hasError={!!errors.dob}
+                labelledBy="setup-dob-label"
+                onChange={(iso, status) => { setDob(iso); setDobStatus(status); clearError('dob'); }}
               />
-              {errors.dob && <div className="field-error"><AlertCircle size={12} /> {errors.dob}</div>}
+              {errors.dob && <div className="field-error"><AlertCircle size={14} /> {errors.dob}</div>}
               {!errors.dob && age !== null && age >= MIN_AGE && age <= MAX_AGE && <div className="field-hint">You are {age} years old. Only your age is shown on your profile.</div>}
             </div>
 
-            <button className="btn btn-primary btn-block setup-next" onClick={goNext}>Continue</button>
+            <div className="setup-actions">
+              <button className="btn btn-primary btn-block" onClick={goNext}>Continue</button>
+            </div>
           </div>
         )}
 
         {/* ───── Step 2: Preferences ───── */}
         {formStep === 2 && (
-          <div className="animate-slideUp">
+          <div className="setup-step animate-slideUp">
             <div className="input-group">
-              <label className="ig-label">SHOW ME *</label>
+              <span className="ig-label">Show me <span className="ig-note">(choose one or more)</span></span>
               <div className="choice-col">
                 {INTERESTED_IN_OPTIONS.map((o) => (
                   <button key={o.value} type="button" className={`choice-btn wide ${interestedIn.includes(o.value) ? 'sel' : ''}`}
+                    aria-pressed={interestedIn.includes(o.value)}
                     onClick={() => { toggleIn(setInterestedIn, o.value, 3); clearError('interestedIn'); }}>
                     {o.label}
                   </button>
                 ))}
               </div>
-              {errors.interestedIn && <div className="field-error"><AlertCircle size={12} /> {errors.interestedIn}</div>}
+              {errors.interestedIn && <div className="field-error"><AlertCircle size={14} /> {errors.interestedIn}</div>}
             </div>
 
             <div className="input-group">
-              <label className="ig-label">I'M LOOKING FOR</label>
+              <span className="ig-label">I’m looking for <span className="ig-note">(optional)</span></span>
               <div className="choice-col">
                 {GOAL_OPTIONS.map((o) => (
                   <button key={o.value} type="button" className={`choice-btn wide ${lookingFor === o.value ? 'sel' : ''}`}
+                    aria-pressed={lookingFor === o.value}
                     onClick={() => setLookingFor(lookingFor === o.value ? '' : o.value)}>
                     {o.label}
                   </button>
@@ -253,18 +273,17 @@ const ProfileSetupPage = () => {
               </div>
             </div>
 
-            <div className="setup-btns-row">
-              <button className="btn btn-secondary flex-1" onClick={() => setFormStep(1)}>Back</button>
-              <button className="btn btn-primary flex-2" onClick={goNext}>Continue</button>
+            <div className="setup-actions">
+              <button className="btn btn-primary btn-block" onClick={goNext}>Continue</button>
             </div>
           </div>
         )}
 
         {/* ───── Step 3: Photos, bio, city ───── */}
         {formStep === 3 && (
-          <div className="animate-slideUp">
+          <div className="setup-step animate-slideUp">
             <div className="input-group">
-              <label className="ig-label">YOUR PHOTOS * (up to {MAX_PHOTOS}, the first is your main photo)</label>
+              <span className="ig-label">Your photos <span className="ig-note">(up to {MAX_PHOTOS}, the first is your main photo)</span></span>
               <input type="file" ref={fileInputRef} onChange={handlePhotosChange} style={{ display: 'none' }} accept="image/*" multiple />
               <div className="photo-grid">
                 {photos.map((src, i) => (
@@ -282,65 +301,67 @@ const ProfileSetupPage = () => {
                   </button>
                 )}
               </div>
-              {errors.photos && <div className="field-error"><AlertCircle size={12} /> {errors.photos}</div>}
+              {errors.photos && <div className="field-error"><AlertCircle size={14} /> {errors.photos}</div>}
             </div>
 
             <div className="input-group">
-              <label className="ig-label">ABOUT ME</label>
+              <label className="ig-label" htmlFor="setup-bio">About me <span className="ig-note">(optional)</span></label>
               <textarea
+                id="setup-bio"
                 className={`ig-textarea ${errors.bio ? 'ig-input-error' : ''}`}
                 value={bio}
                 onChange={(e) => { setBio(e.target.value); clearError('bio'); }}
                 placeholder="A line or two about you, what you enjoy, what you're looking for..."
                 maxLength={500}
               />
-              {errors.bio && <div className="field-error"><AlertCircle size={12} /> {errors.bio}</div>}
-              <div className="field-hint">{bio.length}/500 characters</div>
+              {errors.bio && <div className="field-error"><AlertCircle size={14} /> {errors.bio}</div>}
+              <div className="field-hint counter">{bio.length}/500</div>
             </div>
 
             <div className="input-group">
-              <label className="ig-label">CITY</label>
+              <label className="ig-label" htmlFor="setup-city">City <span className="ig-note">(optional)</span></label>
               <div className="ig-input-with-icon">
-                <MapPin size={16} className="ig-icon" />
+                <MapPin size={18} className="ig-icon" />
                 <input
+                  id="setup-city"
                   className={`ig-input ig-input-icon ${errors.location ? 'ig-input-error' : ''}`}
                   placeholder="e.g. Mumbai"
+                  autoComplete="address-level2"
                   value={location}
                   onChange={(e) => { setLocation(e.target.value); clearError('location'); }}
                   maxLength={100}
                 />
               </div>
-              {errors.location && <div className="field-error"><AlertCircle size={12} /> {errors.location}</div>}
+              {errors.location && <div className="field-error"><AlertCircle size={14} /> {errors.location}</div>}
             </div>
 
-            <div className="setup-btns-row">
-              <button className="btn btn-secondary flex-1" onClick={() => setFormStep(2)}>Back</button>
-              <button className="btn btn-primary flex-2" onClick={goNext}>Continue</button>
+            <div className="setup-actions">
+              <button className="btn btn-primary btn-block" onClick={goNext}>Continue</button>
             </div>
           </div>
         )}
 
         {/* ───── Step 4: Interests ───── */}
         {formStep === 4 && (
-          <div className="animate-slideUp">
+          <div className="setup-step animate-slideUp">
             <div className="input-group">
-              <label className="ig-label">THINGS I LOVE (pick up to 10)</label>
+              <span className="ig-label">Things I love <span className="ig-note">(pick up to 10)</span></span>
               <div className="interest-grid">
                 {INTEREST_OPTIONS.map((v) => (
-                  <div key={v} className={`int-chip ${selectedInterests.includes(v) ? 'sel' : ''}`}
+                  <button key={v} type="button" className={`int-chip ${selectedInterests.includes(v) ? 'sel' : ''}`}
+                    aria-pressed={selectedInterests.includes(v)}
                     onClick={() => { toggleIn(setSelectedInterests, v, 10); clearError('interests'); }}>
                     {v}
-                  </div>
+                  </button>
                 ))}
               </div>
-              <div className="field-hint">{selectedInterests.length} selected — 3 or more makes a better profile</div>
-              {errors.interests && <div className="field-error"><AlertCircle size={12} /> {errors.interests}</div>}
+              <div className="field-hint">{selectedInterests.length} selected · 3 or more makes a better profile</div>
+              {errors.interests && <div className="field-error"><AlertCircle size={14} /> {errors.interests}</div>}
             </div>
 
-            <div className="setup-btns-row">
-              <button className="btn btn-secondary flex-1" onClick={() => setFormStep(3)}>Back</button>
-              <button className="btn btn-primary flex-2" onClick={handleSubmit} disabled={loading}>
-                {loading ? 'Saving...' : isFirstTime ? 'Start matching' : 'Save profile'}
+            <div className="setup-actions">
+              <button className="btn btn-primary btn-block" onClick={handleSubmit} disabled={loading}>
+                {loading ? 'Saving…' : isFirstTime ? 'Start matching' : 'Save profile'}
               </button>
             </div>
           </div>

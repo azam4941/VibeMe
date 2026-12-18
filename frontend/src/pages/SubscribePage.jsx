@@ -88,7 +88,7 @@ const SubscribePage = () => {
         name: 'VibeMe',
         description: `${order.plan.label} subscription`,
         prefill: { contact: user?.phoneNumber || '', email: user?.email || '' },
-        theme: { color: '#7B2FFF' },
+        theme: { color: getComputedStyle(document.documentElement).getPropertyValue('--purple').trim() || '#E23D6D' },
         handler: (response) => confirmPayment({
           razorpayOrderId: response.razorpay_order_id,
           razorpayPaymentId: response.razorpay_payment_id,

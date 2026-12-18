@@ -76,4 +76,4 @@
 }
 .match-tile-info { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 12px; color: #fff; }
 .match-tile-name { font-family: var(--font-display); font-size: 15px; font-weight: 700; }
-.match-tile-cta { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--purple-light); margin-top: 2px; }
+.match-tile-cta { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--purple-light); margin-top: 2px; }

@@ -503,7 +503,7 @@ const ChatPage = () => {
                     </h3>
                     {isTyping
                       ? <span className="typing-indicator">typing...</span>
-                      : <span className="typing-indicator" style={{ color: socketConnected ? 'var(--teal)' : 'var(--red)', fontStyle: 'normal', fontSize: '9px' }}>
+                      : <span className="typing-indicator" style={{ color: socketConnected ? 'var(--teal)' : 'var(--red)', fontStyle: 'normal', fontSize: '12px' }}>
                           {socketConnected ? '● Online' : '● Connecting...'}
                         </span>
                     }

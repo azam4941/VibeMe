@@ -87,7 +87,7 @@
   font-weight: 700;
 }
 .pv-section { margin-top: 10px; }
-.pv-section h2 { font-family: var(--font-display); font-size: 15px; color: var(--text3); font-weight: 700; margin: 0 0 6px; letter-spacing: 0.5px; text-transform: uppercase; }
+.pv-section h2 { font-family: var(--font-display); font-size: 15px; color: var(--text3); font-weight: 700; margin: 0 0 6px; letter-spacing: normal; text-transform: none; }
 .pv-section p { margin: 0; color: var(--text2); font-size: 14px; line-height: 1.6; white-space: pre-wrap; }
 .pv-tags { display: flex; flex-wrap: wrap; gap: 8px; }
 .pv-tag {

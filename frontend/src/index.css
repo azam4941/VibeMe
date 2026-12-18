@@ -1,83 +1,53 @@
 /* ============================================================
    VibeMe — Global Design System
-   Midnight Purple Premium Theme
+   Colours live in theme.css (three switchable looks).
    ============================================================ */
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
-  /* Purple Palette — Default (overridden by ThemeContext at runtime) */
-  --purple: #7B2FFF;
-  --purple-light: #A78BFA;
-  --purple-pale: rgba(123, 47, 255, 0.12);
-  --purple-mid: #8B5CF6;
-  --purple-dark: #5B21B6;
+  /* Colours (--purple, --navy, --text1, gradients, shadows…) come from theme.css */
 
-  /* Accent colors */
-  --pink: #C084FC;
-  --pink-pale: rgba(192, 132, 252, 0.12);
+  /* Accent colours that stay the same in every theme */
   --teal: #00E6A4;
   --teal-pale: rgba(0, 230, 164, 0.12);
   --amber: #FFD700;
   --amber-pale: rgba(255, 215, 0, 0.12);
   --coral: #FF7F50;
   --coral-pale: rgba(255, 127, 80, 0.12);
-  --red: #FF3B5D;
+  --red: #FF4D6D;
   --green: #00E6A4;
-
-  /* Deep Purple Surfaces */
-  --navy: #0D0620;
-  --navy2: #160E30;
-  --navy3: #221647;
-  --navy4: #3730A3;
-
-  /* Glassmorphism */
-  --bg: #0A0418;
-  --card: rgba(22, 14, 48, 0.90);
-  --border: rgba(123, 47, 255, 0.2);
-
-  /* Text - High contrast */
-  --text1: #FFFFFF;
-  --text2: #C4B5FD;
-  --text3: #7C6DAF;
-
-  /* Fonts */
-  --font-display: 'Syne', sans-serif;
-  --font-body: 'Plus Jakarta Sans', sans-serif;
-
-  /* Spacing */
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
-  --radius-pill: 100px;
-
-  /* Premium Shadows / Glows — purple-tinted */
-  --shadow-sm: 0 4px 12px rgba(123, 47, 255, 0.15);
-  --shadow-md: 0 8px 32px rgba(123, 47, 255, 0.25);
-  --shadow-lg: 0 16px 48px rgba(123, 47, 255, 0.35);
-
-  /* Premium Gradients */
-  --bg-gradient: radial-gradient(circle at 50% -20%, #3730A3 0%, var(--navy) 90%);
-  --btn-gradient: linear-gradient(135deg, #7B2FFF 0%, #C084FC 100%);
-  --card-blur: blur(16px);
-
-  /* Semantic Utility Colors */
-  --primary-400: #A78BFA;
-  --primary-500: #7B2FFF;
-  --accent-400: #8B5CF6;
-  --hot-400: #E040FB;
-  --danger-400: #FF3B5D;
+  --danger-400: #FF4D6D;
   --danger-500: #E24B4A;
   --success-400: #00E6A4;
-  
-  --text-primary: #FFFFFF;
-  --text-secondary: #E2E8F0;
-  --text-muted: #94A3B8;
-  
-  --border-subtle: rgba(255, 255, 255, 0.05);
-  --border-medium: rgba(255, 255, 255, 0.1);
-  --border-accent: rgba(123, 47, 255, 0.3);
+
+  --card-blur: blur(16px);
+
+  --text-primary: var(--text1);
+  --text-secondary: var(--text2);
+  --text-muted: var(--text3);
+
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border-medium: rgba(255, 255, 255, 0.12);
+
+  /* One friendly typeface everywhere — normal weight, normal spacing */
+  --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: var(--font-body);
+
+  /* Type scale (nothing in the app is smaller than --fs-xs) */
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 15px;
+  --fs-lg: 17px;
+  --fs-xl: 22px;
+  --fs-2xl: 28px;
+
+  /* Corner radii */
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --radius-pill: 100px;
 
   --transition-fast: 0.15s ease;
   --transition-base: 0.25s ease;
@@ -89,14 +59,16 @@
   --safe-right: env(safe-area-inset-right, 0px);
 }
 
-/* Smooth theme transitions when switching between midday/midnight */
+/* Smooth colour change when the theme is switched */
 html {
-  transition: background-color 0.8s ease;
+  transition: background-color 0.4s ease;
 }
 
 html, body {
   height: 100%;
   font-family: var(--font-body);
+  font-size: var(--fs-md);
+  line-height: 1.5;
   background: var(--navy);
   color: var(--text1);
   -webkit-font-smoothing: antialiased;
@@ -123,15 +95,17 @@ body {
    Typography
    ============================================================ */
 h1, h2, h3, h4 {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -0.5px;
+  line-height: 1.25;
+  letter-spacing: normal;
 }
-h1 { font-size: 17px; }
-h2 { font-size: 15px; }
-h3 { font-size: 14px; }
-h4 { font-size: 13px; }
+h1 { font-size: var(--fs-2xl); }
+h2 { font-size: var(--fs-xl); }
+h3 { font-size: var(--fs-lg); }
+h4 { font-size: var(--fs-md); }
+
+button, input, select, textarea { font-family: inherit; }
 
 /* ============================================================
    Utility Classes
@@ -173,7 +147,7 @@ h4 { font-size: 13px; }
   box-shadow: var(--shadow-lg);
   color: #fff;
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--fs-md);
 }
 
 .alert-info .alert-content    { background: var(--purple); }
@@ -207,9 +181,10 @@ h4 { font-size: 13px; }
   gap: 8px;
   border: none;
   border-radius: var(--radius-md);
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 14px;
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: var(--fs-md);
+  line-height: 1.2;
   cursor: pointer;
   transition: all 0.2s ease;
   padding: 14px 24px;
@@ -231,7 +206,7 @@ h4 { font-size: 13px; }
   background: var(--purple-pale);
   color: var(--purple-light);
 }
-.btn-secondary:hover { background: rgba(123, 47, 255, 0.2); }
+.btn-secondary:hover { background: rgba(var(--primary-rgb), 0.22); }
 
 .btn-outline {
   background: transparent;
@@ -246,8 +221,8 @@ h4 { font-size: 13px; }
 
 .btn-block { width: 100%; }
 
-.btn-sm { padding: 8px 16px; font-size: 11px; }
-.btn-lg { padding: 16px 28px; font-size: 15px; }
+.btn-sm { padding: 9px 16px; font-size: var(--fs-sm); }
+.btn-lg { padding: 16px 28px; font-size: 16px; }
 
 .btn:disabled, .btn.btn-loading {
   opacity: 0.6;
@@ -300,7 +275,7 @@ h4 { font-size: 13px; }
   flex: 1;
   border: none;
   background: transparent;
-  font-size: 14px;
+  font-size: 16px;
   font-family: var(--font-body);
   color: var(--text1);
   outline: none;
@@ -311,12 +286,10 @@ h4 { font-size: 13px; }
 }
 
 .ig-label {
-  font-size: 10px;
+  display: block;
+  font-size: var(--fs-sm);
   font-weight: 600;
-  color: var(--purple-light);
-  letter-spacing: 0.5px;
-  margin-bottom: 6px;
-  text-transform: uppercase;
+  color: var(--text2);
 }
 
 /* ============================================================
@@ -331,10 +304,10 @@ h4 { font-size: 13px; }
   border-radius: var(--radius-sm);
 }
 .tag-purple  { background: var(--purple-pale); color: var(--purple-light); }
-.tag-pink    { background: var(--pink-pale);   color: #B06AE8; }
-.tag-teal    { background: var(--teal-pale);   color: #00E6A4; }
+.tag-pink    { background: var(--pink-pale);   color: var(--pink); }
+.tag-teal    { background: var(--teal-pale);   color: var(--teal); }
 .tag-amber   { background: var(--amber-pale);  color: #FFB324; }
-.tag-coral   { background: var(--coral-pale);  color: #A855F7; }
+.tag-coral   { background: var(--coral-pale);  color: var(--purple-light); }
 
 /* ============================================================
    Cards
@@ -367,10 +340,10 @@ h4 { font-size: 13px; }
 .avatar-xl { width: 80px; height: 80px; font-size: 22px; }
 
 .avatar-purple { background: var(--purple-pale); color: var(--purple-light); }
-.avatar-pink   { background: var(--pink-pale);   color: #B06AE8; }
-.avatar-teal   { background: var(--teal-pale);   color: #00E6A4; }
+.avatar-pink   { background: var(--pink-pale);   color: var(--pink); }
+.avatar-teal   { background: var(--teal-pale);   color: var(--teal); }
 .avatar-amber  { background: var(--amber-pale);  color: #FFB324; }
-.avatar-coral  { background: var(--coral-pale);  color: #A855F7; }
+.avatar-coral  { background: var(--coral-pale);  color: var(--purple-light); }
 
 /* ============================================================
    Verified Badge
@@ -429,7 +402,7 @@ h4 { font-size: 13px; }
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  font-size: 9px;
+  font-size: var(--fs-xs);
   font-weight: 500;
   color: var(--text3);
   cursor: pointer;
@@ -454,11 +427,9 @@ h4 { font-size: 13px; }
    Section Headers
    ============================================================ */
 .section-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--purple-light);
-  letter-spacing: 1px;
-  text-transform: uppercase;
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--text1);
   margin-bottom: 10px;
 }
 

@@ -116,7 +116,7 @@
 .sub-plan:disabled { opacity: 0.6; cursor: default; }
 .sub-plan.sel {
   border-color: var(--purple-light);
-  background: rgba(123, 47, 255, 0.16);
+  background: rgba(var(--primary-rgb), 0.16);
   box-shadow: var(--shadow-sm);
 }
 .sub-radio {
@@ -133,7 +133,7 @@
 .sub-plan.sel .sub-radio { background: var(--purple); border-color: var(--purple); }
 .sub-plan-main { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .sub-plan-name { font-family: var(--font-display); font-weight: 700; font-size: 15px; }
-.sub-plan-sub { font-size: 11px; color: var(--text3); }
+.sub-plan-sub { font-size: 12px; color: var(--text3); }
 .sub-save { color: var(--teal); font-weight: 700; }
 .sub-price { font-family: var(--font-display); font-weight: 800; font-size: 20px; }
 .sub-badge {
@@ -144,9 +144,9 @@
   border-radius: var(--radius-pill);
   background: var(--btn-gradient);
   color: #fff;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.3px;
+  letter-spacing: normal;
 }
 
 .sub-pay { width: 100%; padding: 16px; font-size: 16px; }
@@ -155,7 +155,7 @@
 @keyframes sub-spin { to { transform: rotate(360deg); } }
 
 .sub-fine {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
   text-align: center;
   color: var(--text3);

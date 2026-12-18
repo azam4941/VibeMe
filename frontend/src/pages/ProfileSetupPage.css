@@ -1,185 +1,143 @@
-/* ProfileSetupPage.css — VibeMe */
+/* ProfileSetupPage.css — VibeMe onboarding / edit profile.
+   Spacing system used by every step:
+     page padding .......... 20px sides
+     between form groups ... 28px
+     label → control ....... 10px
+     control → hint/error .. 8px  */
+
 .setup-page {
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--bg);
+  display: flex;
+  flex-direction: column;
 }
 
+/* ───── Header ───── */
 .setup-header {
   background: var(--navy);
-  padding: calc(20px + var(--safe-top, 0px)) 20px 20px;
+  padding: calc(16px + var(--safe-top, 0px)) 20px 22px;
+  border-radius: 0 0 var(--radius-xl) var(--radius-xl);
 }
 .setup-top-row {
   display: flex;
   align-items: center;
-  gap: 16px;
-  margin-bottom: 14px;
+  gap: 14px;
+  margin-bottom: 20px;
 }
-.back-btn {
-  background: none;
-  border: none;
-  color: #fff;
-  padding: 4px;
-  cursor: pointer;
+.setup-back,
+.setup-back-spacer {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+}
+.setup-back {
   display: flex;
   align-items: center;
   justify-content: center;
+  margin-left: -6px;
+  border: none;
   border-radius: 50%;
-  transition: background 0.2s;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text1);
+  cursor: pointer;
 }
-.back-btn:active { background: rgba(255,255,255,0.1); }
+.setup-back:active { background: rgba(255, 255, 255, 0.16); }
 
 .setup-steps {
   display: flex;
-  gap: 4px;
+  gap: 6px;
   flex: 1;
 }
 .step-dot {
-  height: 4px;
+  height: 5px;
   flex: 1;
-  border-radius: 2px;
+  border-radius: 3px;
   background: var(--navy3);
   transition: background 0.3s;
 }
 .step-dot.done { background: var(--purple-mid); }
-.step-dot.active { background: #fff; }
+.step-dot.active { background: var(--text1); }
 
 .setup-title {
-  font-family: var(--font-display);
-  font-size: 16px;
+  font-size: var(--fs-xl);
   font-weight: 700;
-  color: #fff;
+  color: var(--text1);
 }
 .setup-sub {
-  font-size: 11px;
-  color: #666;
-  margin-top: 4px;
+  font-size: var(--fs-sm);
+  color: var(--text2);
+  margin-top: 6px;
 }
 
+/* ───── Body / steps ───── */
 .setup-body {
-  padding: 20px;
+  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  padding: 24px 20px 0;
+}
+.setup-intro {
+  font-size: var(--fs-md);
+  color: var(--text2);
+  line-height: 1.5;
+  margin-bottom: 24px;
 }
 
-/* Avatar */
-.setup-avatar-center {
+/* One step: every group inside gets the same gap, the action bar sticks to the bottom */
+.setup-step {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 8px;
+  gap: 28px;
 }
-.setup-avatar {
-  width: 80px;
-  height: 80px;
-  border-radius: 50%;
-  background: var(--purple-pale);
-  border: 3px dashed var(--purple-mid);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--purple);
-  cursor: pointer;
-}
-.setup-avatar-label {
-  font-size: 10px;
-  color: var(--purple);
-  font-weight: 600;
-}
-
-/* Inputs */
-.ig-input {
-  padding: 12px 14px;
-  border: 1.5px solid var(--border);
-  border-radius: 10px;
-  font-size: 13px;
-  font-family: var(--font-body);
-  color: var(--text1);
-  background: var(--navy3);
-  width: 100%;
-  outline: none;
-  transition: border-color 0.2s;
-}
-.ig-input:focus { border-color: var(--purple-light); }
-
-.ig-textarea {
-  padding: 12px 14px;
-  border: 1.5px solid var(--border);
-  border-radius: 10px;
-  font-size: 12px;
-  font-family: var(--font-body);
-  color: var(--text2);
-  background: var(--navy3);
-  height: 100px;
-  resize: none;
-  line-height: 1.6;
-  width: 100%;
-  outline: none;
-}
-.ig-textarea:focus { border-color: var(--purple-light); }
-
-/* Interest Chips */
-.interest-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.int-chip {
-  padding: 8px 14px;
-  border-radius: 20px;
-  font-size: 11px;
-  font-weight: 600;
-  border: 1.5px solid var(--border);
-  color: var(--text2);
-  cursor: pointer;
-  background: var(--navy3);
-  transition: all 0.15s;
-  font-family: var(--font-body);
-}
-.int-chip:hover { border-color: var(--purple-mid); }
-.int-chip.sel {
-  background: var(--purple);
-  color: #fff;
-  border-color: var(--purple);
-}
-
-.setup-btns-row {
-  display: flex;
-  gap: 10px;
-  margin-top: 8px;
-}
-.flex-1 { flex: 1; }
-.flex-2 { flex: 2; }
-
 .input-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
 }
 
-/* Validation states */
-.ig-input-error {
-  border-color: var(--red) !important;
+.setup-actions {
+  position: sticky;
+  bottom: 0;
+  margin: auto -20px 0;
+  padding: 20px 20px calc(20px + var(--safe-bottom, 0px));
+  background: linear-gradient(to top, var(--bg) 65%, transparent);
 }
+.setup-actions .btn { padding: 16px 24px; font-size: 16px; border-radius: var(--radius-md); }
 
-.field-error {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  color: var(--red);
-  font-weight: 600;
-  margin-top: 2px;
+.ig-note { font-weight: 500; color: var(--text3); }
+
+/* ───── Text inputs ───── */
+.ig-input,
+.ig-textarea {
+  width: 100%;
+  padding: 0 16px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: 16px;
+  font-family: var(--font-body);
+  color: var(--text1);
+  background: var(--navy3);
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
 }
-
-.field-hint {
-  font-size: 10px;
-  color: var(--text3);
-  text-align: right;
-  margin-top: 2px;
+.ig-input { height: 54px; }
+.ig-textarea {
+  height: 120px;
+  padding: 14px 16px;
+  resize: none;
+  line-height: 1.5;
 }
+.ig-input::placeholder,
+.ig-textarea::placeholder { color: var(--text3); }
+.ig-input:focus,
+.ig-textarea:focus {
+  border-color: var(--purple-light);
+  box-shadow: 0 0 0 3px rgba(var(--primary-rgb), 0.2);
+}
+.ig-input-error { border-color: var(--red) !important; }
 
-/* Location input with icon */
 .ig-input-with-icon {
   position: relative;
   display: flex;
@@ -187,69 +145,80 @@
 }
 .ig-icon {
   position: absolute;
-  left: 14px;
-  color: var(--purple-mid);
+  left: 16px;
+  color: var(--purple-light);
   pointer-events: none;
 }
-.ig-input-icon {
-  padding-left: 38px !important;
-}
+.ig-input-icon { padding-left: 46px !important; }
 
-/* Error / success banners */
-.setup-error-banner {
+/* ───── Hints and errors ───── */
+.field-error {
   display: flex;
   align-items: center;
-  gap: 8px;
-  background: rgba(255, 59, 93, 0.12);
-  border: 1px solid rgba(255, 59, 93, 0.3);
-  border-radius: 10px;
-  padding: 12px 14px;
+  gap: 6px;
+  font-size: var(--fs-sm);
   color: var(--red);
-  font-size: 12px;
   font-weight: 600;
 }
+.field-hint {
+  font-size: var(--fs-sm);
+  color: var(--text3);
+  line-height: 1.5;
+}
+.field-hint.counter { text-align: right; }
 
+/* ───── Banners ───── */
+.setup-error-banner,
 .setup-success-banner {
   display: flex;
   align-items: center;
-  gap: 8px;
-  background: rgba(0, 230, 164, 0.12);
-  border: 1px solid rgba(0, 230, 164, 0.3);
-  border-radius: 10px;
-  padding: 12px 14px;
-  color: var(--teal);
-  font-size: 12px;
+  gap: 10px;
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  margin-bottom: 20px;
+  font-size: var(--fs-sm);
   font-weight: 600;
 }
+.setup-error-banner {
+  background: rgba(255, 77, 109, 0.12);
+  border: 1px solid rgba(255, 77, 109, 0.3);
+  color: var(--red);
+}
+.setup-success-banner {
+  background: rgba(0, 230, 164, 0.12);
+  border: 1px solid rgba(0, 230, 164, 0.3);
+  color: var(--teal);
+}
 
-/* ───── Dating setup: choice buttons ───── */
-.choice-row { display: flex; gap: 8px; }
-.choice-col { display: flex; flex-direction: column; gap: 8px; }
+/* ───── Choice buttons ───── */
+.choice-row { display: flex; gap: 10px; }
+.choice-col { display: flex; flex-direction: column; gap: 10px; }
 .choice-btn {
   flex: 1;
+  min-height: 54px;
   padding: 12px 10px;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   border: 1.5px solid var(--border);
   background: var(--navy3);
   color: var(--text2);
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 600;
   font-family: var(--font-body);
   cursor: pointer;
-  transition: all 0.15s;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
-.choice-btn.wide { text-align: left; padding: 14px; }
+.choice-btn.wide { text-align: left; padding: 14px 16px; }
 .choice-btn:hover { border-color: var(--purple-mid); }
 .choice-btn.sel { background: var(--purple); border-color: var(--purple); color: #fff; }
 .choice-btn:disabled { cursor: not-allowed; opacity: 0.55; }
 .choice-btn.sel:disabled { opacity: 1; }
 
-/* ───── Photo grid ───── */
-.photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+/* ───── Photos ───── */
+.photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .photo-slot {
   position: relative;
   aspect-ratio: 3 / 4;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background-color: var(--navy3);
   background-size: cover;
   background-position: center;
@@ -261,40 +230,71 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   border-style: dashed;
   border-color: var(--purple-mid);
   color: var(--purple-light);
-  font-size: 10px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   font-family: var(--font-body);
   cursor: pointer;
 }
-.photo-main-badge, .photo-make-main {
+.photo-main-badge,
+.photo-make-main {
   position: absolute;
   left: 6px;
   bottom: 6px;
-  padding: 3px 8px;
+  padding: 4px 10px;
   border-radius: 10px;
-  font-size: 9px;
+  font-size: var(--fs-xs);
   font-weight: 700;
   font-family: var(--font-body);
   border: none;
 }
 .photo-main-badge { background: var(--purple); color: #fff; }
-.photo-make-main { background: rgba(0, 0, 0, 0.6); color: #fff; cursor: pointer; }
+.photo-make-main { background: rgba(0, 0, 0, 0.65); color: #fff; cursor: pointer; }
 .photo-remove {
   position: absolute;
   top: 6px;
   right: 6px;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   border: none;
-  background: rgba(0, 0, 0, 0.6);
+  background: rgba(0, 0, 0, 0.65);
   color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
 }
+
+/* ───── Interest chips ───── */
+.interest-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.int-chip {
+  padding: 10px 16px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  border: 1.5px solid var(--border);
+  color: var(--text2);
+  cursor: pointer;
+  background: var(--navy3);
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+  font-family: var(--font-body);
+}
+.int-chip:hover { border-color: var(--purple-mid); }
+.int-chip.sel {
+  background: var(--purple);
+  color: #fff;
+  border-color: var(--purple);
+  font-weight: 600;
+}
+
+/* shared helpers kept for other screens */
+.flex-1 { flex: 1; }
+.flex-2 { flex: 2; }

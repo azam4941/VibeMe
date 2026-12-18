@@ -76,7 +76,7 @@ const AccountSettingsModal = ({ isOpen, onClose, onPause, onResume, onDelete, is
               This will permanently delete your account, including your profile, photos, matches and chats. This cannot be undone.
             </p>
             <div className="asm-danger-input-group">
-              <label className="ig-label">TYPE "DELETE" TO CONFIRM</label>
+              <label className="ig-label">Type DELETE to confirm</label>
               <input
                 className="asm-danger-input"
                 type="text"

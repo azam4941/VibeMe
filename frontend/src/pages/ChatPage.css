@@ -29,7 +29,7 @@
 .badge-accent {
   background: var(--purple);
   color: #fff;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 10px;
@@ -70,11 +70,11 @@
 .room-info { flex: 1; overflow: hidden; }
 .room-top { display: flex; justify-content: space-between; align-items: center; }
 .room-name { font-size: 13px; font-weight: 600; color: var(--text1); }
-.room-time { font-size: 9px; color: var(--text3); }
+.room-time { font-size: 12px; color: var(--text3); }
 .room-unread-count {
   background: var(--teal);
   color: #fff;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 800;
   min-width: 16px;
   height: 16px;
@@ -84,7 +84,7 @@
   justify-content: center;
   padding: 0 4px;
 }
-.room-preview { font-size: 11px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.room-preview { font-size: 12px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
 .font-bold { font-weight: 700; color: #fff !important; }
 
 /* Main Chat */
@@ -152,7 +152,7 @@
   gap: 4px;
 }
 .typing-indicator {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--purple-mid);
   font-style: italic;
 }
@@ -162,7 +162,7 @@
   gap: 6px;
 }
 .header-actions .btn { color: #fff; border-color: var(--navy3); }
-.header-actions .btn-sm { padding: 6px 10px; font-size: 10px; }
+.header-actions .btn-sm { padding: 6px 10px; font-size: 12px; }
 .header-actions .btn-success { background: var(--teal); border-color: var(--teal); }
 .header-actions .btn-icon { background: var(--navy3); border: none; }
 
@@ -234,7 +234,7 @@
   justify-content: flex-end;
   margin-top: 2px;
 }
-.message-meta .time { font-size: 10px; color: rgba(255,255,255,0.6); }
+.message-meta .time { font-size: 12px; color: rgba(255,255,255,0.6); }
 .message-meta .status { display: flex; }
 .mine .message-meta .time { color: rgba(255,255,255,0.6); }
 .theirs .message-meta .time { color: rgba(255,255,255,0.6); }
@@ -327,7 +327,7 @@
   font-weight: 700;
   color: #fff;
   margin-bottom: 16px;
-  box-shadow: 0 0 40px rgba(123, 47, 255, 0.4);
+  box-shadow: 0 0 40px rgba(var(--primary-rgb), 0.4);
 }
 .vc-caller-name {
   font-family: var(--font-display);
@@ -339,7 +339,7 @@
   font-size: 16px;
   color: var(--purple-pale);
   margin-top: 8px;
-  letter-spacing: 1px;
+  letter-spacing: normal;
   font-family: var(--font-display);
 }
 .vc-voice-controls {
@@ -371,7 +371,7 @@
   color: #fff;
   text-align: center;
   padding: 8px 14px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -385,7 +385,7 @@
   background: rgba(255, 59, 93, 0.15);
   color: var(--red);
   padding: 10px 14px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -398,7 +398,7 @@
   border: none;
   border-radius: 6px;
   padding: 4px 10px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   cursor: pointer;
   font-family: var(--font-body);
@@ -409,7 +409,7 @@
   background: rgba(255, 59, 93, 0.12);
   color: var(--red);
   padding: 8px 14px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   display: flex;
   align-items: center;

@@ -19,7 +19,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text3);
   margin-top: 3px;
 }
@@ -42,7 +42,7 @@
   margin-top: 10px;
 }
 .mp-interest-tag {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   padding: 4px 10px;
   border-radius: 8px;
@@ -65,8 +65,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  background: rgba(123, 47, 255, 0.12);
-  border: 1px solid rgba(123, 47, 255, 0.25);
+  background: rgba(var(--primary-rgb), 0.12);
+  border: 1px solid rgba(var(--primary-rgb), 0.25);
   border-radius: 12px;
   padding: 10px 14px;
   margin-bottom: 14px;
@@ -82,7 +82,7 @@
   border: none;
   border-radius: 8px;
   padding: 6px 14px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   font-family: var(--font-display);
   cursor: pointer;
@@ -105,13 +105,15 @@
 
 /* Menu */
 .mp-menu { overflow: hidden; }
+.mp-theme { padding: 16px; }
+.mp-theme .tp-cards { margin-top: 14px; }
 .mp-account-section { overflow: hidden; }
 .mp-menu-item {
   display: flex; align-items: center; gap: 12px; padding: 14px 16px;
   border-bottom: 1px solid var(--border); cursor: pointer; transition: background 0.1s;
 }
 .mp-menu-item:last-child { border-bottom: none; }
-.mp-menu-item:hover { background: rgba(123, 47, 255, 0.05); }
+.mp-menu-item:hover { background: rgba(var(--primary-rgb), 0.05); }
 .mmi-icon {
   width: 36px; height: 36px; border-radius: 10px;
   display: flex; align-items: center; justify-content: center; flex-shrink: 0;
@@ -121,7 +123,7 @@
 .mmi-sub { font-size: 13px; color: var(--text3); margin-top: 2px; }
 .mmi-arrow { color: var(--text3); }
 .mmi-badge {
-  font-size: 11px; background: var(--purple-pale); color: var(--purple-light);
+  font-size: 12px; background: var(--purple-pale); color: var(--purple-light);
   padding: 3px 10px; border-radius: 6px; font-weight: 700;
 }
 

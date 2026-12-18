@@ -44,12 +44,35 @@ export function calculateAge(dob) {
   return age;
 }
 
-/** Value for <input type="date"> (YYYY-MM-DD) from a stored date. */
+/** YYYY-MM-DD from a stored date, for the date-of-birth boxes. */
 export function toDateInputValue(dob) {
   if (!dob) return '';
   const d = new Date(dob);
   if (isNaN(d.getTime())) return '';
   return d.toISOString().slice(0, 10);
+}
+
+const pad2 = (n) => String(n).padStart(2, '0');
+
+/**
+ * Work out what the three date-of-birth boxes currently hold.
+ *   empty   – nothing typed
+ *   partial – something is still missing
+ *   invalid – all filled in but not a real calendar date (e.g. 31/02/1999)
+ *   valid   – a real date; `iso` is YYYY-MM-DD
+ */
+export function evaluateDob({ d, m, y }) {
+  if (!d && !m && !y) return { status: 'empty', iso: '' };
+  if (!d || !m || y.length < 4) return { status: 'partial', iso: '' };
+  const day = Number(d);
+  const month = Number(m);
+  const year = Number(y);
+  const date = new Date(year, month - 1, day);
+  const real =
+    year >= 1900 &&
+    month >= 1 && month <= 12 &&
+    date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+  return real ? { status: 'valid', iso: `${y}-${pad2(month)}-${pad2(day)}` } : { status: 'invalid', iso: '' };
 }
 
 /** Latest selectable date of birth (today minus 18 years) as YYYY-MM-DD. */

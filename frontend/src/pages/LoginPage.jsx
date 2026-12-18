@@ -1,17 +1,27 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useAlert } from '../context/AlertContext';
-import { ArrowLeft, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ShieldCheck, Heart, Smartphone } from 'lucide-react';
 import { auth } from '../services/firebase';
 import { RecaptchaVerifier, signInWithPhoneNumber, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import { Capacitor } from '@capacitor/core';
 import api from '../services/api';
+import ThemePicker from '../components/ThemePicker';
 import './LoginPage.css';
+
+const GoogleLogo = () => (
+  <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
+    <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/>
+    <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/>
+    <path fill="#FBBC05" d="M10.5 28.7a14.5 14.5 0 0 1 0-9.4l-7.9-6.1a24 24 0 0 0 0 21.6l7.9-6.1z"/>
+    <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/>
+  </svg>
+);
 
 const LoginPage = () => {
   const [phoneNumber, setPhoneNumber] = useState('');
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
-  const [step, setStep] = useState(0); // 0: Splash, 1: Phone, 2: OTP
+  const [step, setStep] = useState(0); // 0: Welcome (Google first), 1: Phone number, 2: OTP
   const [loading, setLoading] = useState(false);
   const [otpTimer, setOtpTimer] = useState(42);
   const [authMode, setAuthMode] = useState(null); // 'firebase' | 'backend'
@@ -171,67 +181,86 @@ const LoginPage = () => {
     }
   };
 
-  // ===== SPLASH SCREEN =====
+  // ===== WELCOME SCREEN: Google first, phone number as the fallback =====
   if (step === 0) {
     return (
-      <div className="vibe-splash page-dark">
-        <div className="splash-circles">
-          <div className="sc sc1" />
-          <div className="sc sc2" />
-          <div className="sc sc3" />
+      <div className="vibe-login vibe-welcome page-dark">
+        <div className="welcome-decor" aria-hidden="true">
+          <span className="wd wd1" />
+          <span className="wd wd2" />
+          <Heart className="wh wh1" size={22} fill="currentColor" />
+          <Heart className="wh wh2" size={16} fill="currentColor" />
+          <Heart className="wh wh3" size={28} fill="currentColor" />
+          <Heart className="wh wh4" size={14} fill="currentColor" />
         </div>
-        <div className="splash-content">
-          <div className="splash-icon">
-            <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
-              <circle cx="20" cy="20" r="18" stroke="#7B2FFF" strokeWidth="2"/>
-              <path d="M12 20c0-4.4 3.6-8 8-8s8 3.6 8 8-3.6 8-8 8" stroke="#A78BFA" strokeWidth="2.5" strokeLinecap="round"/>
-              <circle cx="20" cy="20" r="3" fill="#7B2FFF"/>
-            </svg>
-          </div>
-          <h1 className="splash-logo">Vibe<span>Me</span></h1>
-          <p className="splash-tag">meet people who get your vibe</p>
-          <p className="splash-sub">Swipe. Match. Start a real conversation.</p>
 
-          <div className="splash-dots">
-            <div className="sdot active" />
-            <div className="sdot" />
-            <div className="sdot" />
-          </div>
+        <div className="welcome-theme"><ThemePicker variant="dots" /></div>
 
-          <button className="btn btn-primary btn-lg splash-cta" onClick={() => setStep(1)}>
-            Get Started
-          </button>
-          <p className="splash-signin" onClick={() => setStep(1)}>
-            Already have account? <span style={{color:'#A78BFA', fontWeight:700}}>Sign In</span>
+        <div className="welcome-hero">
+          <div className="welcome-logo"><Heart size={38} fill="currentColor" strokeWidth={1.5} /></div>
+          <h1 className="welcome-title">Vibe<span>Me</span></h1>
+          <p className="welcome-tag">Meet people who get your vibe</p>
+          <p className="welcome-sub">Swipe, match and start a real conversation.</p>
+        </div>
+
+        <div className="login-form-card welcome-card">
+          {googleAvailable ? (
+            <>
+              <button
+                type="button"
+                className={`google-btn ${googleLoading ? 'btn-loading' : ''}`}
+                onClick={handleGoogleSignIn}
+                disabled={googleLoading}
+              >
+                <GoogleLogo />
+                <span>{googleLoading ? 'Signing in…' : 'Continue with Google'}</span>
+              </button>
+
+              <div className="login-divider"><span>or</span></div>
+
+              <button type="button" className="phone-btn" onClick={() => setStep(1)}>
+                <Smartphone size={18} />
+                <span>Use my phone number</span>
+              </button>
+            </>
+          ) : (
+            <button type="button" className="btn btn-primary btn-block login-submit" onClick={() => setStep(1)}>
+              <Smartphone size={18} />
+              <span>Continue with phone number</span>
+            </button>
+          )}
+
+          <p className="login-terms">
+            VibeMe is for adults aged 18 and over. By continuing you confirm you are 18+ and agree to our <span>Terms of Service</span> and <span>Privacy Policy</span>.
           </p>
-        </div>
-        <div className="splash-footer">
-          <p>VibeMe is for adults aged 18 and over. By continuing you confirm you are 18+ and agree to our Terms & Privacy Policy.</p>
         </div>
       </div>
     );
   }
 
-  // ===== LOGIN SCREEN (Phone Input) =====
+  // ===== PHONE NUMBER SCREEN (fallback) =====
   if (step === 1) {
     return (
       <div className="vibe-login page-dark">
         <div className="login-hero">
-          <div className="login-back" onClick={() => setStep(0)}>
-            <ArrowLeft size={20} />
-          </div>
-          <h1 className="login-title">Welcome to<br /><span>VibeMe</span> 👋</h1>
-          <p className="login-sub">Enter your mobile number to find your match</p>
+          <button type="button" className="login-back" onClick={() => setStep(0)} aria-label="Back">
+            <ArrowLeft size={22} />
+          </button>
+          <h1 className="login-title">What's your number?</h1>
+          <p className="login-sub">We'll text you a 6-digit code to log you in.</p>
         </div>
         <div className="login-form-card">
           <div id="recaptcha-container"></div>
-          <label className="ig-label">MOBILE NUMBER</label>
+          <label className="ig-label" htmlFor="login-phone">Mobile number</label>
           <div className="phone-input-row">
             <span className="phone-flag">🇮🇳</span>
             <div className="phone-sep" />
             <span className="phone-code">+91</span>
             <input
+              id="login-phone"
               type="tel"
+              inputMode="numeric"
+              autoComplete="tel-national"
               className="phone-input"
               placeholder="98765 43210"
               value={phoneNumber}
@@ -244,38 +273,22 @@ const LoginPage = () => {
             onClick={handleSendOtp}
             disabled={loading}
           >
-            {loading ? 'Sending...' : 'Send OTP →'}
+            {loading ? 'Sending…' : 'Send code'}
           </button>
 
           {googleAvailable && (
-            <>
-              <div className="login-divider"><span>or</span></div>
-              <button
-                type="button"
-                className={`google-btn ${googleLoading ? 'btn-loading' : ''}`}
-                onClick={handleGoogleSignIn}
-                disabled={googleLoading || loading}
-              >
-                <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
-                  <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/>
-                  <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/>
-                  <path fill="#FBBC05" d="M10.5 28.7a14.5 14.5 0 0 1 0-9.4l-7.9-6.1a24 24 0 0 0 0 21.6l7.9-6.1z"/>
-                  <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/>
-                </svg>
-                <span>{googleLoading ? 'Signing in...' : 'Continue with Google'}</span>
-              </button>
-            </>
+            <button type="button" className="link-btn" onClick={handleGoogleSignIn} disabled={googleLoading || loading}>
+              {googleLoading ? 'Signing in…' : 'Use Google instead'}
+            </button>
           )}
 
           <p className="login-terms">
-            By continuing, you confirm that you are 18 or older and agree to our <span>Terms of Service</span> and <span>Privacy Policy</span>
+            By continuing, you confirm that you are 18 or older and agree to our <span>Terms of Service</span> and <span>Privacy Policy</span>.
           </p>
 
-
-
           <div className="login-secure">
-            <ShieldCheck size={14} />
-            <span>Encrypted & Secure Login</span>
+            <ShieldCheck size={16} />
+            <span>Encrypted &amp; secure login</span>
           </div>
         </div>
       </div>
@@ -286,23 +299,17 @@ const LoginPage = () => {
   return (
     <div className="vibe-login page-dark">
       <div className="login-hero">
-        <div className="login-back" onClick={() => { setStep(1); setOtp(['', '', '', '', '', '']); setBackendOtp(null); }}>
-          <ArrowLeft size={20} />
-        </div>
-        <h1 className="otp-title">Verify OTP</h1>
+        <button type="button" className="login-back" aria-label="Back" onClick={() => { setStep(1); setOtp(['', '', '', '', '', '']); setBackendOtp(null); }}>
+          <ArrowLeft size={22} />
+        </button>
+        <h1 className="otp-title">Enter your code</h1>
         <p className="otp-sub">Sent to <span>+91 {phoneNumber}</span></p>
       </div>
       <div className="login-form-card">
-        <label className="ig-label" style={{ textAlign: 'center', display: 'block' }}>ENTER 6-DIGIT CODE</label>
+        <label className="ig-label otp-label">6-digit code</label>
 
         {backendOtp && (
-          <div style={{
-            textAlign: 'center', padding: '8px 16px', marginBottom: 12,
-            background: 'rgba(123,47,255,0.12)', borderRadius: 10, fontSize: 13,
-            color: '#A78BFA', fontWeight: 600,
-          }}>
-            Dev OTP: {backendOtp}
-          </div>
+          <div className="dev-otp">Dev OTP: {backendOtp}</div>
         )}
 
         <form onSubmit={handleVerifyOtp}>
@@ -323,7 +330,7 @@ const LoginPage = () => {
           </div>
 
           <div className="otp-timer">
-            {otpTimer > 0 ? `0:${otpTimer < 10 ? '0' : ''}${otpTimer}` : 'Expired'}
+            {otpTimer > 0 ? `0:${otpTimer < 10 ? '0' : ''}${otpTimer}` : 'Code expired'}
           </div>
 
           <button
@@ -331,12 +338,12 @@ const LoginPage = () => {
             className={`btn btn-primary btn-block login-submit ${loading ? 'btn-loading' : ''}`}
             disabled={loading}
           >
-            {loading ? 'Verifying...' : 'Verify & Continue →'}
+            {loading ? 'Verifying…' : 'Verify and continue'}
           </button>
         </form>
 
         <p className="otp-resend">
-          Didn't receive? <span onClick={() => { setOtp(['', '', '', '', '', '']); handleSendOtp(); }}>Resend OTP</span>
+          Didn't get it? <button type="button" className="otp-resend-btn" onClick={() => { setOtp(['', '', '', '', '', '']); handleSendOtp(); }}>Send a new code</button>
         </p>
 
         <div className="otp-note">

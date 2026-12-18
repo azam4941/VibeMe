@@ -8,9 +8,18 @@
     <link rel="manifest" href="/manifest.json" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="theme-color" content="#0D0620" />
+    <meta name="theme-color" content="#1A0A17" />
     <link rel="apple-touch-icon" href="https://api.dicebear.com/7.x/avataaars/png?seed=VibeMe&backgroundColor=534AB7" />
-    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <script>
+      // Apply the saved colour theme before first paint so there is no flash of the wrong colours.
+      try {
+        var t = localStorage.getItem('vibeme-theme');
+        if (t === 'rose' || t === 'sunset' || t === 'dusk') document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    </script>
     <title>VibeMe — Dating, made simple</title>
   </head>
   <body>

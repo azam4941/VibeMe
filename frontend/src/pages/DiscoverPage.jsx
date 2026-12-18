@@ -163,7 +163,7 @@ const DiscoverPage = () => {
               <button className="deck-icon-btn" onClick={() => setShowFilters(false)} aria-label="Close"><X size={18} /></button>
             </div>
 
-            <label className="ig-label">AGE RANGE</label>
+            <label className="ig-label">Age range</label>
             <div className="deck-age-row">
               <input className="ig-input" type="number" min={MIN_AGE} max={MAX_AGE} value={draft.minAge}
                 onChange={(e) => setDraft({ ...draft, minAge: e.target.value })} />
@@ -172,11 +172,11 @@ const DiscoverPage = () => {
                 onChange={(e) => setDraft({ ...draft, maxAge: e.target.value })} />
             </div>
 
-            <label className="ig-label">CITY</label>
+            <label className="ig-label">City</label>
             <input className="ig-input" placeholder="Anywhere" value={draft.city} maxLength={100}
               onChange={(e) => setDraft({ ...draft, city: e.target.value })} />
 
-            <label className="ig-label">LOOKING FOR</label>
+            <label className="ig-label">Looking for</label>
             <div className="interest-grid">
               <div className={`int-chip ${draft.lookingFor === '' ? 'sel' : ''}`} onClick={() => setDraft({ ...draft, lookingFor: '' })}>Any</div>
               {GOAL_OPTIONS.map((g) => (

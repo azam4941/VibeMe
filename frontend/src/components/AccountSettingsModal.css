@@ -91,7 +91,7 @@
 }
 
 .asm-section-icon.pause {
-  background: rgba(123, 47, 255, 0.15);
+  background: rgba(var(--primary-rgb), 0.15);
   color: var(--purple-light);
 }
 
@@ -123,10 +123,10 @@
   background: var(--purple-pale) !important;
   color: var(--purple-light) !important;
   font-weight: 700;
-  border: 1px solid rgba(123, 47, 255, 0.25);
+  border: 1px solid rgba(var(--primary-rgb), 0.25);
 }
 .asm-btn-pause:hover {
-  background: rgba(123, 47, 255, 0.2) !important;
+  background: rgba(var(--primary-rgb), 0.2) !important;
 }
 
 .asm-btn-resume {
@@ -207,7 +207,7 @@
   font-weight: 700;
   color: var(--red);
   text-align: center;
-  letter-spacing: 4px;
+  letter-spacing: normal;
   outline: none;
   transition: border-color 0.2s;
 }
@@ -216,7 +216,7 @@
 }
 .asm-danger-input::placeholder {
   color: rgba(255, 59, 93, 0.3);
-  letter-spacing: 4px;
+  letter-spacing: normal;
 }
 
 .asm-danger-actions {

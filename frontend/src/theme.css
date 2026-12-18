@@ -1,0 +1,116 @@
+/* ============================================================
+   VibeMe — colour themes
+   Three romantic looks. The active one is chosen by the
+   data-theme attribute on <html> (see ThemeContext + the inline
+   script in index.html). Every colour in the app comes from the
+   variables below, so a theme is just a different set of values.
+
+   Note: the variable names (--purple, --navy…) are historical.
+   Read --purple* as "primary" and --navy* as "surfaces, darkest
+   to lightest".
+   ============================================================ */
+
+/* ───── 1. Rose Petal (default) — warm plum + rose pink ───── */
+:root,
+:root[data-theme="rose"] {
+  --primary-rgb: 226, 61, 109;
+
+  --purple: #E23D6D;
+  --purple-light: #FF9DB9;
+  --purple-mid: #FF6B96;
+  --purple-dark: #B8235A;
+  --purple-pale: rgba(226, 61, 109, 0.15);
+
+  --pink: #FFB3C7;
+  --pink-pale: rgba(255, 179, 199, 0.12);
+
+  --navy: #1A0A17;
+  --navy2: #261022;
+  --navy3: #35192F;
+  --navy4: #6B2D55;
+
+  --bg: #140610;
+  --card: rgba(38, 16, 34, 0.92);
+  --border: rgba(255, 143, 177, 0.18);
+
+  --text1: #FFF6F9;
+  --text2: #F6CCDA;
+  --text3: #B98CA2;
+
+  --bg-gradient: radial-gradient(circle at 50% -10%, #4A1838 0%, #1A0A17 70%);
+  --btn-gradient: linear-gradient(135deg, #D9275F 0%, #F4527F 100%);
+}
+
+/* ───── 2. Sunset Glow — warm burgundy + coral and peach ───── */
+:root[data-theme="sunset"] {
+  --primary-rgb: 240, 97, 58;
+
+  --purple: #F0613A;
+  --purple-light: #FFB08A;
+  --purple-mid: #FF8257;
+  --purple-dark: #B8401F;
+  --purple-pale: rgba(240, 97, 58, 0.15);
+
+  --pink: #FFC48A;
+  --pink-pale: rgba(255, 196, 138, 0.12);
+
+  --navy: #1C0D0A;
+  --navy2: #2A1510;
+  --navy3: #3B1E16;
+  --navy4: #7A3D2A;
+
+  --bg: #150907;
+  --card: rgba(42, 21, 16, 0.92);
+  --border: rgba(255, 160, 120, 0.18);
+
+  --text1: #FFF7F2;
+  --text2: #F9D5C3;
+  --text3: #BE957F;
+
+  --bg-gradient: radial-gradient(circle at 50% -10%, #5A2316 0%, #1C0D0A 70%);
+  --btn-gradient: linear-gradient(135deg, #D8472A 0%, #EA6A35 100%);
+}
+
+/* ───── 3. Lavender Dusk — soft violet drifting into pink ───── */
+:root[data-theme="dusk"] {
+  --primary-rgb: 139, 92, 246;
+
+  --purple: #8B5CF6;
+  --purple-light: #C4B0FF;
+  --purple-mid: #A27BFA;
+  --purple-dark: #5B35C4;
+  --purple-pale: rgba(139, 92, 246, 0.16);
+
+  --pink: #F5A6D7;
+  --pink-pale: rgba(245, 166, 215, 0.12);
+
+  --navy: #130B2B;
+  --navy2: #1D1240;
+  --navy3: #2B1B5A;
+  --navy4: #4B35A0;
+
+  --bg: #0E0820;
+  --card: rgba(29, 18, 64, 0.92);
+  --border: rgba(180, 150, 255, 0.2);
+
+  --text1: #F8F5FF;
+  --text2: #D6CBFF;
+  --text3: #9D90CC;
+
+  --bg-gradient: radial-gradient(circle at 50% -10%, #3B2380 0%, #130B2B 70%);
+  --btn-gradient: linear-gradient(135deg, #7C4DE8 0%, #E75FB0 100%);
+}
+
+/* Colours derived from the active theme's primary colour */
+:root,
+:root[data-theme] {
+  --primary-400: var(--purple-light);
+  --primary-500: var(--purple);
+  --accent-400: var(--purple-mid);
+  --hot-400: var(--pink);
+  --border-accent: rgba(var(--primary-rgb), 0.3);
+
+  --shadow-sm: 0 4px 12px rgba(var(--primary-rgb), 0.15);
+  --shadow-md: 0 8px 32px rgba(var(--primary-rgb), 0.25);
+  --shadow-lg: 0 16px 48px rgba(var(--primary-rgb), 0.35);
+}

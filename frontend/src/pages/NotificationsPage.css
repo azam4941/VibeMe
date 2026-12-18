@@ -1,10 +1,10 @@
 /* NotificationsPage.css — VibeMe (Dark Theme) */
 .notifications-page .notif-header { padding-bottom: 16px; }
 .nh-title { font-family: var(--font-display); font-size: 16px; font-weight: 700; color: #fff; }
-.nh-count { font-size: 11px; color: var(--purple-mid); font-weight: 600; background: var(--navy3); padding: 3px 10px; border-radius: 10px; }
+.nh-count { font-size: 12px; color: var(--purple-mid); font-weight: 600; background: var(--navy3); padding: 3px 10px; border-radius: 10px; }
 
 .notif-mark-read-btn {
-  background: none; border: none; color: var(--teal); font-size: 11px; font-weight: 600;
+  background: none; border: none; color: var(--teal); font-size: 12px; font-weight: 600;
   cursor: pointer; font-family: var(--font-body); display: flex; align-items: center; gap: 4px;
 }
 .notif-mark-read-btn:hover { opacity: 0.8; }
@@ -41,8 +41,8 @@
 
 .ni-content { flex: 1; }
 .ni-title { font-size: 13px; font-weight: 600; color: var(--text1); line-height: 1.4; }
-.ni-body { font-size: 11px; color: var(--text2); margin-top: 3px; line-height: 1.5; }
-.ni-time { font-size: 10px; color: var(--text3); margin-top: 4px; }
+.ni-body { font-size: 12px; color: var(--text2); margin-top: 3px; line-height: 1.5; }
+.ni-time { font-size: 12px; color: var(--text3); margin-top: 4px; }
 
 .ni-delete {
   background: none; border: none; color: var(--text3); cursor: pointer; padding: 4px;

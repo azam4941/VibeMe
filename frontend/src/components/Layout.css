@@ -57,7 +57,7 @@
   font-weight: 800;
   color: #fff;
   font-family: var(--font-display);
-  box-shadow: 0 0 50px rgba(123, 47, 255, 0.5);
+  box-shadow: 0 0 50px rgba(var(--primary-rgb), 0.5);
 }
 
 .ic-name {
@@ -154,7 +154,7 @@
   right: 25%;
   background: var(--red);
   color: #fff;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 800;
   min-width: 16px;
   height: 16px;

@@ -151,7 +151,7 @@ const NotificationsPage = () => {
           <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--text3)' }}>
             <Bell size={40} opacity={0.3} />
             <p style={{ marginTop: '12px', fontSize: '13px' }}>No notifications yet</p>
-            <p style={{ fontSize: '11px', marginTop: '4px' }}>When you match with someone or get a message, you'll see it here!</p>
+            <p style={{ fontSize: '12px', marginTop: '4px' }}>When you match with someone or get a message, you'll see it here!</p>
           </div>
         ) : (
           notifications.map(n => (
