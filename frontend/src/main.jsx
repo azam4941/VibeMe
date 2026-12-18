@@ -3,6 +3,10 @@ import { createRoot } from 'react-dom/client'
 import './theme.css'
 import './index.css'
 import App from './App.jsx'
+import { hideNativeSplash } from './services/bootSplash'
+
+// The page (and its own splash, from index.html) is ready: let the native launch splash fade out over it.
+hideNativeSplash();
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

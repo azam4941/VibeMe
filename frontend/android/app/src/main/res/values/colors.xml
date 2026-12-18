@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Rose Petal base colour: launch screen, WebView background, adaptive icon fallback -->
+    <color name="splash_background">#1A0A17</color>
+</resources>

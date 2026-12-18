@@ -3,7 +3,15 @@
   "appName": "VibeMe",
   "webDir": "dist",
   "server": {},
+  "android": {
+    "backgroundColor": "#1A0A17"
+  },
   "plugins": {
+    "SplashScreen": {
+      "launchAutoHide": true,
+      "launchShowDuration": 5000,
+      "launchFadeOutDuration": 250
+    },
     "CapacitorUpdater": {
       "autoUpdate": false,
       "statsUrl": "",

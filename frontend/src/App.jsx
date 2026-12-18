@@ -7,6 +7,7 @@ import { NotificationProvider } from './context/NotificationContext';
 import Layout from './components/Layout';
 import NotificationToast from './components/NotificationToast';
 import UpdateBanner from './components/UpdateBanner';
+import { hideBootSplash } from './services/bootSplash';
 import LoginPage from './pages/LoginPage';
 import ProfileSetupPage from './pages/ProfileSetupPage';
 import DiscoverPage from './pages/DiscoverPage';
@@ -22,6 +23,15 @@ import AdminPage from './pages/AdminPage';
 import VideoCallPage from './pages/VideoCallPage';
 import { Phone, PhoneOff, Video } from 'lucide-react';
 import './App.css';
+
+/* Removes the opening splash (index.html) once the sign-in check is done and the first screen can show. */
+function BootSplashGate() {
+  const { loading } = useAuth();
+  useEffect(() => {
+    if (!loading) hideBootSplash();
+  }, [loading]);
+  return null;
+}
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated, loading } = useAuth();
@@ -153,6 +163,7 @@ export default function App() {
       <AlertProvider>
         <AuthProvider>
           <AuthenticatedApp />
+          <BootSplashGate />
         </AuthProvider>
         <UpdateBanner />
       </AlertProvider>

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- VibeMe app icon: the Petal Bloom mark on the Rose Petal wine background (full-bleed square). -->
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="22%" r="90%">
+      <stop offset="0" stop-color="#4A1838"/>
+      <stop offset="1" stop-color="#1A0A17"/>
+    </radialGradient>
+    <linearGradient id="petal" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#C72A62"/>
+      <stop offset="1" stop-color="#FFB3C7"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <g transform="translate(256 256) scale(.95)">
+    <g fill="url(#petal)" fill-opacity=".9">
+      <path d="M0 0 C-46 -38 -64 -108 -32 -148 C-14 -170 14 -170 32 -148 C64 -108 46 -38 0 0 Z"/>
+      <path d="M0 0 C-46 -38 -64 -108 -32 -148 C-14 -170 14 -170 32 -148 C64 -108 46 -38 0 0 Z" transform="rotate(72)"/>
+      <path d="M0 0 C-46 -38 -64 -108 -32 -148 C-14 -170 14 -170 32 -148 C64 -108 46 -38 0 0 Z" transform="rotate(144)"/>
+      <path d="M0 0 C-46 -38 -64 -108 -32 -148 C-14 -170 14 -170 32 -148 C64 -108 46 -38 0 0 Z" transform="rotate(216)"/>
+      <path d="M0 0 C-46 -38 -64 -108 -32 -148 C-14 -170 14 -170 32 -148 C64 -108 46 -38 0 0 Z" transform="rotate(288)"/>
+    </g>
+    <circle r="40" fill="#2A0F25" fill-opacity=".35"/>
+    <path transform="scale(.2) translate(-256 -262)" fill="#FFF0F4" d="M256 420 C120 330 90 250 90 195 C90 140 132 105 180 105 C214 105 242 124 256 152 C270 124 298 105 332 105 C380 105 422 140 422 195 C422 250 392 330 256 420 Z"/>
+  </g>
+</svg>
