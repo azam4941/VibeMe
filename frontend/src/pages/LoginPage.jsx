@@ -17,6 +17,45 @@ const GoogleLogo = () => (
   </svg>
 );
 
+// Same artwork as the launch splash (index.html #boot-splash): five petals plus an upright heart.
+const PETAL_PATH = 'M0 0 C-46 -38 -64 -108 -32 -148 C-14 -170 14 -170 32 -148 C64 -108 46 -38 0 0 Z';
+const HEART_PATH = 'M256 420 C120 330 90 250 90 195 C90 140 132 105 180 105 C214 105 242 124 256 152 C270 124 298 105 332 105 C380 105 422 140 422 195 C422 250 392 330 256 420 Z';
+const LEAF_COUNT = 10;
+
+// The flower turns clockwise; loose petals drift out from behind it and spread around it.
+const PetalBloom = () => (
+  <div className="welcome-bloom" aria-hidden="true">
+    {Array.from({ length: LEAF_COUNT }, (_, i) => {
+      const start = i * (360 / LEAF_COUNT);
+      return (
+        <svg
+          key={i}
+          className="bloom-leaf"
+          viewBox="-66 -172 132 174"
+          style={{ '--a0': `${start}deg`, '--a1': `${start + 80}deg`, '--delay': `${-i * 0.6}s` }}
+        >
+          <path d={PETAL_PATH} />
+        </svg>
+      );
+    })}
+    <svg className="bloom-mark" viewBox="-170 -170 340 340">
+      <defs>
+        <linearGradient id="login-petal" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0" stopColor="#C72A62" />
+          <stop offset="1" stopColor="#FFB3C7" />
+        </linearGradient>
+      </defs>
+      <g className="bloom-petals" fill="url(#login-petal)" fillOpacity=".9">
+        {[0, 72, 144, 216, 288].map((deg) => (
+          <path key={deg} d={PETAL_PATH} transform={`rotate(${deg})`} />
+        ))}
+      </g>
+      <circle r="40" fill="#2A0F25" fillOpacity=".35" />
+      <path transform="scale(.2) translate(-256 -262)" fill="#FFF0F4" d={HEART_PATH} />
+    </svg>
+  </div>
+);
+
 const LoginPage = () => {
   const [phoneNumber, setPhoneNumber] = useState('');
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
@@ -194,7 +233,7 @@ const LoginPage = () => {
         </div>
 
         <div className="welcome-hero">
-          <div className="welcome-logo"><Heart size={38} fill="currentColor" strokeWidth={1.5} /></div>
+          <PetalBloom />
           <h1 className="welcome-title">Petalo<span>Me</span></h1>
           <p className="welcome-tag">Meet people who get your vibe</p>
           <p className="welcome-sub">Swipe, match and start a real conversation.</p>

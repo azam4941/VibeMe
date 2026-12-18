@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ launch splash icon: the PetaloMe flower with its petals turning clockwise.
+     Same artwork and size as splash_icon.png / the in-app splash (index.html): 288dp canvas,
+     mark scaled so the petals are 128dp across (0.389 = 64dp / 164.5 units). The heart stays upright.
+     Lives in drawable-v31 because only Android 12+ plays an animated splash icon; older Android
+     keeps the still splash_icon.png. Gradient fills in vectors also need API 24+. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+
+    <aapt:attr name="android:drawable">
+        <vector
+            android:width="288dp"
+            android:height="288dp"
+            android:viewportWidth="288"
+            android:viewportHeight="288">
+
+            <!-- Origin = centre of the flower; 1 unit = 1 unit of branding/petal-bloom-mark.svg -->
+            <group
+                android:name="mark"
+                android:translateX="144"
+                android:translateY="144"
+                android:scaleX="0.3891"
+                android:scaleY="0.3891">
+
+                <!-- Positive rotation is clockwise on screen. Pivot defaults to (0,0) = flower centre. -->
+                <group android:name="petals">
+                    <group android:rotation="0">
+                        <path
+                            android:pathData="M0,0 C-46,-38 -64,-108 -32,-148 C-14,-170 14,-170 32,-148 C64,-108 46,-38 0,0 Z"
+                            android:fillAlpha="0.9">
+                            <aapt:attr name="android:fillColor">
+                                <gradient
+                                    android:type="linear"
+                                    android:startX="0"
+                                    android:startY="0"
+                                    android:endX="0"
+                                    android:endY="-164.5"
+                                    android:startColor="#C72A62"
+                                    android:endColor="#FFB3C7" />
+                            </aapt:attr>
+                        </path>
+                    </group>
+                    <group android:rotation="72">
+                        <path
+                            android:pathData="M0,0 C-46,-38 -64,-108 -32,-148 C-14,-170 14,-170 32,-148 C64,-108 46,-38 0,0 Z"
+                            android:fillAlpha="0.9">
+                            <aapt:attr name="android:fillColor">
+                                <gradient
+                                    android:type="linear"
+                                    android:startX="0"
+                                    android:startY="0"
+                                    android:endX="0"
+                                    android:endY="-164.5"
+                                    android:startColor="#C72A62"
+                                    android:endColor="#FFB3C7" />
+                            </aapt:attr>
+                        </path>
+                    </group>
+                    <group android:rotation="144">
+                        <path
+                            android:pathData="M0,0 C-46,-38 -64,-108 -32,-148 C-14,-170 14,-170 32,-148 C64,-108 46,-38 0,0 Z"
+                            android:fillAlpha="0.9">
+                            <aapt:attr name="android:fillColor">
+                                <gradient
+                                    android:type="linear"
+                                    android:startX="0"
+                                    android:startY="0"
+                                    android:endX="0"
+                                    android:endY="-164.5"
+                                    android:startColor="#C72A62"
+                                    android:endColor="#FFB3C7" />
+                            </aapt:attr>
+                        </path>
+                    </group>
+                    <group android:rotation="216">
+                        <path
+                            android:pathData="M0,0 C-46,-38 -64,-108 -32,-148 C-14,-170 14,-170 32,-148 C64,-108 46,-38 0,0 Z"
+                            android:fillAlpha="0.9">
+                            <aapt:attr name="android:fillColor">
+                                <gradient
+                                    android:type="linear"
+                                    android:startX="0"
+                                    android:startY="0"
+                                    android:endX="0"
+                                    android:endY="-164.5"
+                                    android:startColor="#C72A62"
+                                    android:endColor="#FFB3C7" />
+                            </aapt:attr>
+                        </path>
+                    </group>
+                    <group android:rotation="288">
+                        <path
+                            android:pathData="M0,0 C-46,-38 -64,-108 -32,-148 C-14,-170 14,-170 32,-148 C64,-108 46,-38 0,0 Z"
+                            android:fillAlpha="0.9">
+                            <aapt:attr name="android:fillColor">
+                                <gradient
+                                    android:type="linear"
+                                    android:startX="0"
+                                    android:startY="0"
+                                    android:endX="0"
+                                    android:endY="-164.5"
+                                    android:startColor="#C72A62"
+                                    android:endColor="#FFB3C7" />
+                            </aapt:attr>
+                        </path>
+                    </group>
+                </group>
+
+                <!-- Soft dark disc behind the heart -->
+                <path
+                    android:pathData="M-40,0 A40,40 0 1,0 40,0 A40,40 0 1,0 -40,0 Z"
+                    android:fillColor="#2A0F25"
+                    android:fillAlpha="0.35" />
+
+                <!-- Heart: 0.2 * (p - (256,262)) -->
+                <group
+                    android:scaleX="0.2"
+                    android:scaleY="0.2"
+                    android:translateX="-51.2"
+                    android:translateY="-52.4">
+                    <path
+                        android:pathData="M256,420 C120,330 90,250 90,195 C90,140 132,105 180,105 C214,105 242,124 256,152 C270,124 298,105 332,105 C380,105 422,140 422,195 C422,250 392,330 256,420 Z"
+                        android:fillColor="#FFF0F4" />
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+
+    <target android:name="petals">
+        <aapt:attr name="android:animation">
+            <!-- One clockwise turn every 2 seconds, forever (same speed as the in-app splash). -->
+            <objectAnimator
+                android:propertyName="rotation"
+                android:valueFrom="0"
+                android:valueTo="360"
+                android:duration="2000"
+                android:repeatCount="infinite"
+                android:interpolator="@android:interpolator/linear" />
+        </aapt:attr>
+    </target>
+</animated-vector>
