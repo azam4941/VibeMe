@@ -4,7 +4,6 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { CallProvider, useCall } from './context/CallContext';
 import { AlertProvider } from './context/AlertContext';
 import { NotificationProvider } from './context/NotificationContext';
-import { ThemeProvider } from './context/ThemeContext';
 import Layout from './components/Layout';
 import NotificationToast from './components/NotificationToast';
 import LoginPage from './pages/LoginPage';
@@ -150,13 +149,11 @@ function AuthenticatedApp() {
 export default function App() {
   return (
     <BrowserRouter>
-      <ThemeProvider>
-        <AlertProvider>
-          <AuthProvider>
-            <AuthenticatedApp />
-          </AuthProvider>
-        </AlertProvider>
-      </ThemeProvider>
+      <AlertProvider>
+        <AuthProvider>
+          <AuthenticatedApp />
+        </AuthProvider>
+      </AlertProvider>
     </BrowserRouter>
   );
 }

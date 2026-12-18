@@ -105,8 +105,6 @@
 
 /* Menu */
 .mp-menu { overflow: hidden; }
-.mp-theme { padding: 16px; }
-.mp-theme .tp-cards { margin-top: 14px; }
 .mp-account-section { overflow: hidden; }
 .mp-menu-item {
   display: flex; align-items: center; gap: 12px; padding: 14px 16px;

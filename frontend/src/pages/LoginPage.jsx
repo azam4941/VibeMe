@@ -6,7 +6,6 @@ import { auth } from '../services/firebase';
 import { RecaptchaVerifier, signInWithPhoneNumber, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import { Capacitor } from '@capacitor/core';
 import api from '../services/api';
-import ThemePicker from '../components/ThemePicker';
 import './LoginPage.css';
 
 const GoogleLogo = () => (
@@ -193,8 +192,6 @@ const LoginPage = () => {
           <Heart className="wh wh3" size={28} fill="currentColor" />
           <Heart className="wh wh4" size={14} fill="currentColor" />
         </div>
-
-        <div className="welcome-theme"><ThemePicker variant="dots" /></div>
 
         <div className="welcome-hero">
           <div className="welcome-logo"><Heart size={38} fill="currentColor" strokeWidth={1.5} /></div>

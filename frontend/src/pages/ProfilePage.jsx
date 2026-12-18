@@ -6,7 +6,6 @@ import {
 } from 'lucide-react';
 import api from '../services/api';
 import AccountSettingsModal from '../components/AccountSettingsModal';
-import ThemePicker from '../components/ThemePicker';
 import { calculateAge, goalLabel, getInitials } from '../utils/profile';
 import { needsSubscription, hasActiveSubscription, formatDate } from '../utils/subscription';
 import './ProfilePage.css';
@@ -182,13 +181,6 @@ const ProfilePage = () => {
               {item.route && <ChevronRight size={18} className="mmi-arrow" />}
             </div>
           ))}
-        </div>
-
-        {/* Look and feel */}
-        <div className="mp-theme card">
-          <div className="mmi-title">Look &amp; feel</div>
-          <div className="mmi-sub">Pick the colours that feel like you.</div>
-          <ThemePicker />
         </div>
 
         {/* Account Management */}
