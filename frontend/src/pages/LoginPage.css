@@ -1,4 +1,4 @@
-/* LoginPage.css — PetaloMe welcome, phone number and OTP screens */
+/* LoginPage.css — Vibloom welcome, phone number and OTP screens */
 
 .vibe-login {
   min-height: 100vh;
@@ -264,6 +264,15 @@
   cursor: pointer;
 }
 .link-btn:disabled { opacity: 0.6; cursor: default; }
+
+/* Shown when our server is slow to answer (it sleeps after a quiet spell). */
+.login-wake {
+  font-size: var(--fs-xs);
+  color: var(--purple-light);
+  text-align: center;
+  margin-top: 14px;
+  line-height: 1.5;
+}
 
 /* ====== FINE PRINT ====== */
 .login-terms {

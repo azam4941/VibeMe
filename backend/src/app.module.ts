@@ -12,6 +12,7 @@ import { AdminModule } from './admin/admin.module';
 import { NotificationsModule } from './notifications/notification.module';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module';
 import { FirestoreModule } from './firestore/firestore.module';
+import { HealthController } from './common/health.controller';
 
 @Module({
   imports: [
@@ -42,6 +43,7 @@ import { FirestoreModule } from './firestore/firestore.module';
     NotificationsModule,
     SubscriptionsModule,
   ],
+  controllers: [HealthController],
   providers: [
     // Apply rate limiting globally
     { provide: APP_GUARD, useClass: ThrottlerGuard },

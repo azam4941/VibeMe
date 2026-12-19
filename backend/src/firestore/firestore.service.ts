@@ -139,14 +139,19 @@ export class FsCollection<T extends object> {
     }
   }
 
-  /** Create the document, or overwrite the given fields if it already exists. */
-  async upsert(id: string, data: Record<string, any>): Promise<void> {
+  /**
+   * Create the document, or overwrite the given fields if it already exists.
+   * Returns the document as it was BEFORE this write (null if it did not exist), read in the same transaction.
+   */
+  async upsert(id: string, data: Record<string, any>): Promise<Doc<T> | null> {
     const ref = this.ref.doc(id);
-    await this.fs.db.runTransaction(async (tx) => {
+    return this.fs.db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const now = new Date();
+      const previous = snap.exists ? hydrate<T>(snap) : null;
       if (snap.exists) tx.update(ref, toData({ ...data, updatedAt: now }));
       else tx.create(ref, toData({ ...data, createdAt: now, updatedAt: now }));
+      return previous;
     });
   }
 

@@ -21,6 +21,12 @@ export class MatchingController {
     return this.matchingService.getMatches(req.user.userId);
   }
 
+  /** GET /api/matches/likes -> people who liked the current user and are waiting for an answer: [{ likeId, likedAt, user }] */
+  @Get('likes')
+  async getLikes(@Req() req) {
+    return this.matchingService.getLikes(req.user.userId);
+  }
+
   /** DELETE /api/matches/:id -> unmatch (also closes the chat) */
   @Delete(':id')
   async unmatch(@Req() req, @Param('id') id: string) {

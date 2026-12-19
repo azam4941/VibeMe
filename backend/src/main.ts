@@ -34,7 +34,7 @@ async function bootstrap() {
 
   const port = process.env.PORT || 3001;
   await app.listen(port, '0.0.0.0');
-  console.log(`🚀 PetaloMe API running on port ${port}`);
+  console.log(`🚀 Vibloom API running on port ${port}`);
   console.log(`📋 Network Access: http://0.0.0.0:${port}/api`);
 }
 bootstrap();

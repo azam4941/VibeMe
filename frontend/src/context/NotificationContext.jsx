@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 import socketService from '../services/socket';
 import api from '../services/api';
@@ -136,8 +137,14 @@ function showBrowserNotification(title, body, tag) {
 // ─── In-App Toast Queue ───
 let toastIdCounter = 0;
 
+// Where tapping a push notification goes (its `screen` value comes from the server). Anything else is ignored.
+const PUSH_SCREENS = { matches: '/matches', chat: '/chat', notifications: '/notifications' };
+
 export const NotificationProvider = ({ children }) => {
   const { user, isAuthenticated } = useAuth();
+  const navigate = useNavigate();
+  const navigateRef = useRef(navigate);
+  useEffect(() => { navigateRef.current = navigate; }, [navigate]);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
   const [activeRoomId, setActiveRoomId] = useState(null);
@@ -156,7 +163,7 @@ export const NotificationProvider = ({ children }) => {
       if (Capacitor.isNativePlatform()) {
         const initPush = async () => {
           let permStatus = await PushNotifications.checkPermissions();
-          
+
           if (permStatus.receive === 'prompt') {
             permStatus = await PushNotifications.requestPermissions();
           }
@@ -164,6 +171,20 @@ export const NotificationProvider = ({ children }) => {
           if (permStatus.receive !== 'granted') {
             console.warn('⚠️ Push notification permission denied');
             return;
+          }
+
+          // The server sends every push to the "default" channel. Android only shows banners/sounds for a channel the
+          // app has created, so create it (high importance = pops up on screen). Safe to call repeatedly.
+          try {
+            await PushNotifications.createChannel({
+              id: 'default',
+              name: 'Vibloom',
+              description: 'Likes, matches and messages',
+              importance: 4,
+              visibility: 1,
+            });
+          } catch (err) {
+            console.warn('Could not create the notification channel:', err);
           }
 
           await PushNotifications.register();
@@ -188,16 +209,23 @@ export const NotificationProvider = ({ children }) => {
             // to avoid duplicates, but we could if we wanted.
           });
 
-          // Handle notification click (opens app)
-          PushNotifications.addListener('pushNotificationActionPerformed', (notification) => {
-            console.log('🖱️ Push action performed:', notification);
-            // Navigate based on notification data if needed
+          // Handle notification click (opens app): go to the screen the notification is about.
+          PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
+            console.log('🖱️ Push action performed:', action);
+            const screen = String(action?.notification?.data?.screen || '').toLowerCase();
+            if (PUSH_SCREENS[screen]) navigateRef.current(PUSH_SCREENS[screen]);
           });
         };
 
-        initPush();
+        initPush().catch((err) => console.warn('Push setup failed:', err));
+
+        // Listeners are added again every time this effect runs; remove the old ones so they never pile up.
+        return () => {
+          PushNotifications.removeAllListeners().catch(() => {});
+        };
       }
     }
+    return undefined;
   }, [isAuthenticated, user?._id]);
 
   const addToast = useCallback((message, type = 'info', icon = null, title = null) => {
@@ -229,8 +257,10 @@ export const NotificationProvider = ({ children }) => {
         api.getUnreadCount(),
         api.getUnreadNotifCount()
       ]);
-      setUnreadChatCount(chatRes.count || 0);
-      setUnreadNotifCount(notifRes.count || 0);
+      // Both endpoints answer { unreadCount }. (This used to read `.count`, which does not exist, so the badges were
+      // reset to 0 every time the counts were refreshed.)
+      setUnreadChatCount(chatRes.unreadCount || 0);
+      setUnreadNotifCount(notifRes.unreadCount || 0);
     } catch (err) {
       console.error('Failed to fetch unread counts:', err);
     }
@@ -297,6 +327,7 @@ export const NotificationProvider = ({ children }) => {
       // In-app toast
       const iconMap = {
         new_message: '💬',
+        like: '💗',
         match: '💜',
         video_call: '📹',
         incoming_call: '📞',

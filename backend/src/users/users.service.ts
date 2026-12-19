@@ -190,7 +190,7 @@ export class UsersService {
       if (age === null || dob.getTime() > Date.now()) {
         throw new BadRequestException('Please enter a valid date of birth');
       }
-      if (age < MIN_AGE) throw new BadRequestException(`You must be at least ${MIN_AGE} years old to use PetaloMe`);
+      if (age < MIN_AGE) throw new BadRequestException(`You must be at least ${MIN_AGE} years old to use Vibloom`);
       if (age > MAX_AGE) throw new BadRequestException('Please enter a valid date of birth');
       allowed.dateOfBirth = dob;
     }

@@ -200,7 +200,7 @@ const UserDetailPage = () => {
         <div className="modal-overlay" onClick={() => setShowReportModal(false)}>
           <div className="modal-content glass" onClick={(e) => e.stopPropagation()}>
             <h3>Report {profile.name}</h3>
-            <p className="text-muted text-sm mb-16">Tell us what's wrong. Reports are confidential and help keep PetaloMe safe.</p>
+            <p className="text-muted text-sm mb-16">Tell us what's wrong. Reports are confidential and help keep Vibloom safe.</p>
             <select className="input mb-12" value={reportReason} onChange={(e) => setReportReason(e.target.value)}>
               <option value="">Select a reason...</option>
               {REPORT_REASONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}

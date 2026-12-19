@@ -119,7 +119,7 @@ const ProfileSetupPage = () => {
           : 'Date of birth is required';
       }
       else if (age === null || age > MAX_AGE) errs.dob = 'Please enter a valid date of birth';
-      else if (age < MIN_AGE) errs.dob = `You must be at least ${MIN_AGE} years old to use PetaloMe`;
+      else if (age < MIN_AGE) errs.dob = `You must be at least ${MIN_AGE} years old to use Vibloom`;
     }
     if (step === 2 && interestedIn.length === 0) errs.interestedIn = 'Choose at least one option';
     if (step === 3) {
@@ -174,7 +174,7 @@ const ProfileSetupPage = () => {
             ))}
           </div>
         </div>
-        <h2 className="setup-title">{isFirstTime ? 'Welcome to PetaloMe' : 'Edit your profile'}</h2>
+        <h2 className="setup-title">{isFirstTime ? 'Welcome to Vibloom' : 'Edit your profile'}</h2>
         <p className="setup-sub">Step {formStep} of 4 · {STEP_TITLES[formStep - 1]}</p>
       </div>
 
@@ -221,7 +221,7 @@ const ProfileSetupPage = () => {
               <div className="field-hint">
                 {genderLocked
                   ? 'Your gender can’t be changed once it is set.'
-                  : 'Choose carefully: you can’t change this later. PetaloMe is free for women; men subscribe to swipe, match and chat.'}
+                  : 'Choose carefully: you can’t change this later. Vibloom is free for women; men subscribe to swipe, match and chat.'}
               </div>
             </div>
 

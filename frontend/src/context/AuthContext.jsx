@@ -13,25 +13,32 @@ export function AuthProvider({ children }) {
     const initAuth = async () => {
       const token = api.getToken();
       const savedUser = api.getUser();
-      
-      if (token && savedUser) {
-        try {
-          // Verify token and refresh user data
-          const updated = await api.getProfile();
-          setUser(updated);
-          api.setUser(updated);
-          setIsAuthenticated(true);
-          
-          socketService.connect();
-          // register is auto-handled by socket on connect
-        } catch (e) {
-          console.error('Auth check failed:', e);
-          logout();
-        }
-      } else {
+
+      if (!(token && savedUser)) {
         setIsAuthenticated(false);
+        setLoading(false);
+        // Signed out: wake a sleeping server now, while the sign-in screen is showing.
+        api.warmUp();
+        return;
       }
+
+      // Signed in before: open the app straight away with the saved profile instead of making the person stare at the
+      // splash while the server answers (a sleeping server can take up to a minute). The profile is refreshed below.
+      setIsAuthenticated(true);
       setLoading(false);
+      socketService.connect();
+      // register is auto-handled by socket on connect
+
+      try {
+        const updated = await api.getProfile();
+        setUser(updated);
+        api.setUser(updated);
+      } catch (e) {
+        console.error('Auth check failed:', e);
+        // Sign out only when the server says this session is no longer valid (401) or the account is gone (404).
+        // A slow or unreachable server must not log anyone out.
+        if (e?.status === 401 || e?.status === 404) logout();
+      }
     };
 
     initAuth();

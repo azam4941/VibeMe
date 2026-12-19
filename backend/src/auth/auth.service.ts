@@ -83,20 +83,23 @@ export class AuthService {
       throw new UnauthorizedException('Your account has been suspended. Contact support.');
     }
 
-    await this.usersService.updateLastActive(user._id.toString());
-
+    const userId = user._id.toString();
     const payload = {
-      userId: user._id.toString(),
+      userId,
       phoneNumber: user.phoneNumber,
       isAdmin: user.isAdmin,
       isVerified: user.isVerified,
     };
 
-    return {
-      token: await this.jwtService.signAsync(payload),
-      user: await this.usersService.withPhotos(user),
-      isNewUser,
-    };
+    // Recording "last active" is bookkeeping: it must not make the person wait for a database round trip.
+    this.usersService
+      .updateLastActive(userId)
+      .catch((e) => this.logger.warn(`Could not record last activity for ${userId}: ${e?.message || e}`));
+
+    // The token and the photo gallery do not depend on each other, so they are prepared at the same time.
+    const [token, fullUser] = await Promise.all([this.jwtService.signAsync(payload), this.usersService.withPhotos(user)]);
+
+    return { token, user: fullUser, isNewUser };
   }
 
   // ───── Google sign-in ─────

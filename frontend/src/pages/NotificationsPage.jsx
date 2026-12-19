@@ -7,6 +7,7 @@ import './NotificationsPage.css';
 
 const typeIcons = {
   new_message: <MessageSquare size={18} />,
+  like: <Heart size={18} />,
   match: <Heart size={18} />,
   video_call: <Zap size={18} />,
   incoming_call: <Phone size={18} />,
@@ -16,6 +17,7 @@ const typeIcons = {
 
 const typeColors = {
   new_message: 'var(--purple)',
+  like: 'var(--pink)',
   match: 'var(--pink)',
   video_call: 'var(--teal)',
   incoming_call: 'var(--teal)',
@@ -92,6 +94,7 @@ const NotificationsPage = () => {
     // Navigate based on type
     const routes = {
       new_message: '/chat',
+      like: '/matches',
       match: '/matches',
       video_call: '/chat',
       incoming_call: '/chat',
@@ -151,7 +154,7 @@ const NotificationsPage = () => {
           <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--text3)' }}>
             <Bell size={40} opacity={0.3} />
             <p style={{ marginTop: '12px', fontSize: '13px' }}>No notifications yet</p>
-            <p style={{ fontSize: '12px', marginTop: '4px' }}>When you match with someone or get a message, you'll see it here!</p>
+            <p style={{ fontSize: '12px', marginTop: '4px' }}>When someone likes you, you match, or you get a message, you'll see it here!</p>
           </div>
         ) : (
           notifications.map(n => (

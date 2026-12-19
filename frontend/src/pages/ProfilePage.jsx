@@ -81,7 +81,7 @@ const ProfilePage = () => {
       }
     : {
         icon: <Crown size={18} />, iconBg: 'rgba(255,215,0,0.15)', iconColor: '#FFD700',
-        title: 'Free membership', sub: 'PetaloMe is free for you',
+        title: 'Free membership', sub: 'Vibloom is free for you',
       };
 
   const menuItems = [
@@ -213,7 +213,7 @@ const ProfilePage = () => {
           <div className="mmi-text"><div className="mmi-title" style={{ color: 'var(--red)' }}>Sign Out</div></div>
         </div>
 
-        <p className="mp-version">PetaloMe · version {BUILD_ID}</p>
+        <p className="mp-version">Vibloom · version {BUILD_ID}</p>
       </div>
 
       <AccountSettingsModal

@@ -127,6 +127,17 @@ export class NotificationService {
     );
   }
 
+  /** Someone liked this user and this user has not answered yet; the like shows up in their Matches tab. */
+  async notifyLike(userId: string, likerName: string, likerId: string) {
+    return this.create(
+      userId,
+      'like',
+      `${likerName} likes you`,
+      'Open Matches to see their profile and like them back.',
+      { screen: 'Matches', fromUserId: likerId },
+    );
+  }
+
   async notifyIncomingCall(receiverId: string, callerName: string, callType: string) {
     return this.create(
       receiverId,

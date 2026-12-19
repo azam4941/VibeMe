@@ -65,6 +65,9 @@ const LoginPage = () => {
   const [authMode, setAuthMode] = useState(null); // 'firebase' | 'backend'
   const [backendOtp, setBackendOtp] = useState(null); // dev-only: OTP from backend response
   const [googleLoading, setGoogleLoading] = useState(false);
+  // True only while we wait for OUR server (not while the person picks a Google account or types a code).
+  const [serverCall, setServerCall] = useState(false);
+  const [showWakeNote, setShowWakeNote] = useState(false);
   const { login, loginWithFirebase, loginWithGoogle } = useAuth();
   // Google's sign-in popup does not work inside the Android WebView; the app needs a native plugin for that.
   const googleAvailable = !Capacitor.isNativePlatform();
@@ -79,6 +82,16 @@ const LoginPage = () => {
     return () => clearInterval(interval);
   }, [step, otpTimer]);
 
+  // If our server is slow to answer (it sleeps when nobody used it for a while), say so instead of looking frozen.
+  useEffect(() => {
+    if (!serverCall) {
+      setShowWakeNote(false);
+      return undefined;
+    }
+    const t = setTimeout(() => setShowWakeNote(true), 5000);
+    return () => clearTimeout(t);
+  }, [serverCall]);
+
   // Auto-submit when OTP is complete
   useEffect(() => {
     const otpString = otp.join('');
@@ -92,6 +105,41 @@ const LoginPage = () => {
       window.recaptchaVerifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
         size: 'invisible',
       });
+    }
+  };
+
+  // Throw the current reCAPTCHA away (it is bound to an element of the phone screen) so the next one starts clean.
+  const clearRecaptcha = () => {
+    const verifier = window.recaptchaVerifier;
+    window.recaptchaVerifier = null;
+    try { verifier?.clear(); } catch { /* it was already gone */ }
+  };
+
+  // Load the (invisible) reCAPTCHA as soon as the phone screen opens, so "Send code" does not have to wait for it.
+  useEffect(() => {
+    if (step !== 1) return;
+    try {
+      setupRecaptcha();
+      // Could not pre-load it (e.g. blocked): drop it so "Send code" starts from a clean state and can fall back.
+      window.recaptchaVerifier.render().catch(clearRecaptcha);
+    } catch {
+      window.recaptchaVerifier = null;
+    }
+  }, [step]);
+
+  // Going back removes the phone screen's reCAPTCHA element, so start fresh.
+  const resetRecaptcha = () => {
+    clearRecaptcha();
+    window.confirmationResult = null;
+  };
+
+  /** The server-side half of a sign-in; shows the "waking up" note if it takes long. */
+  const withServerWait = async (fn) => {
+    setServerCall(true);
+    try {
+      return await fn();
+    } finally {
+      setServerCall(false);
     }
   };
 
@@ -131,7 +179,7 @@ const LoginPage = () => {
 
     // ─── Attempt 2: Backend OTP (Twilio / Fast2SMS / console) ───
     try {
-      const res = await api.sendOtp(phoneNumber);
+      const res = await withServerWait(() => api.sendOtp(phoneNumber));
       setAuthMode('backend');
 
       // In dev mode, backend may return the OTP for testing
@@ -159,7 +207,7 @@ const LoginPage = () => {
       provider.setCustomParameters({ prompt: 'select_account' });
       const result = await signInWithPopup(auth, provider);
       const idToken = await result.user.getIdToken();
-      await loginWithGoogle(idToken);
+      await withServerWait(() => loginWithGoogle(idToken));
       // The app has its own session now; do not leave a Firebase session behind in the browser.
       signOut(auth).catch(() => {});
       showAlert('Logged in successfully!', 'success');
@@ -206,9 +254,9 @@ const LoginPage = () => {
       if (authMode === 'firebase' && window.confirmationResult) {
         const result = await window.confirmationResult.confirm(otpString);
         const idToken = await result.user.getIdToken();
-        await loginWithFirebase(idToken);
+        await withServerWait(() => loginWithFirebase(idToken));
       } else {
-        await login(phoneNumber, otpString);
+        await withServerWait(() => login(phoneNumber, otpString));
       }
       showAlert('Logged in successfully!', 'success');
     } catch (err) {
@@ -234,7 +282,7 @@ const LoginPage = () => {
 
         <div className="welcome-hero">
           <PetalBloom />
-          <h1 className="welcome-title">Petalo<span>Me</span></h1>
+          <h1 className="welcome-title">Vi<span>bloom</span></h1>
           <p className="welcome-tag">Meet people who get your vibe</p>
           <p className="welcome-sub">Swipe, match and start a real conversation.</p>
         </div>
@@ -266,8 +314,12 @@ const LoginPage = () => {
             </button>
           )}
 
+          {showWakeNote && (
+            <p className="login-wake" role="status">Waking up the server… the first sign-in after a quiet spell can take up to a minute.</p>
+          )}
+
           <p className="login-terms">
-            PetaloMe is for adults aged 18 and over. By continuing you confirm you are 18+ and agree to our <span>Terms of Service</span> and <span>Privacy Policy</span>.
+            Vibloom is for adults aged 18 and over. By continuing you confirm you are 18+ and agree to our <span>Terms of Service</span> and <span>Privacy Policy</span>.
           </p>
         </div>
       </div>
@@ -279,7 +331,7 @@ const LoginPage = () => {
     return (
       <div className="vibe-login page-dark">
         <div className="login-hero">
-          <button type="button" className="login-back" onClick={() => setStep(0)} aria-label="Back">
+          <button type="button" className="login-back" onClick={() => { resetRecaptcha(); setStep(0); }} aria-label="Back">
             <ArrowLeft size={22} />
           </button>
           <h1 className="login-title">What's your number?</h1>
@@ -318,6 +370,10 @@ const LoginPage = () => {
             </button>
           )}
 
+          {showWakeNote && (
+            <p className="login-wake" role="status">Waking up the server… this can take up to a minute after a quiet spell.</p>
+          )}
+
           <p className="login-terms">
             By continuing, you confirm that you are 18 or older and agree to our <span>Terms of Service</span> and <span>Privacy Policy</span>.
           </p>
@@ -335,7 +391,7 @@ const LoginPage = () => {
   return (
     <div className="vibe-login page-dark">
       <div className="login-hero">
-        <button type="button" className="login-back" aria-label="Back" onClick={() => { setStep(1); setOtp(['', '', '', '', '', '']); setBackendOtp(null); }}>
+        <button type="button" className="login-back" aria-label="Back" onClick={() => { resetRecaptcha(); setStep(1); setOtp(['', '', '', '', '', '']); setBackendOtp(null); }}>
           <ArrowLeft size={22} />
         </button>
         <h1 className="otp-title">Enter your code</h1>
@@ -377,6 +433,10 @@ const LoginPage = () => {
             {loading ? 'Verifying…' : 'Verify and continue'}
           </button>
         </form>
+
+        {showWakeNote && (
+          <p className="login-wake" role="status">Waking up the server… this can take up to a minute after a quiet spell.</p>
+        )}
 
         <p className="otp-resend">
           Didn't get it? <button type="button" className="otp-resend-btn" onClick={() => { setOtp(['', '', '', '', '', '']); handleSendOtp(); }}>Send a new code</button>

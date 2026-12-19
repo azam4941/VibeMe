@@ -2,7 +2,7 @@
 // backend/src/common/subscription.constants.ts. The backend is the real gatekeeper (402 responses);
 // these only decide which screen to show. Prices always come from GET /subscriptions/status.
 
-/** Genders that use PetaloMe for free. Everyone else needs an active subscription. */
+/** Genders that use Vibloom for free. Everyone else needs an active subscription. */
 export const FREE_GENDERS = ['woman'];
 
 export function needsSubscription(user) {

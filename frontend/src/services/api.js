@@ -90,6 +90,12 @@ class ApiService {
     return res.json();
   }
 
+  // Fire-and-forget request that wakes a sleeping server (the free Render plan stops it after 15 idle minutes).
+  // Called as soon as the sign-in screen shows, so the server is already awake when the person taps "Continue".
+  warmUp() {
+    return fetch(`${API_BASE}/health`, { cache: 'no-store' }).catch(() => {});
+  }
+
   // Auth
   sendOtp(phoneNumber) {
     return this.request('/auth/send-otp', {
@@ -189,6 +195,11 @@ class ApiService {
 
   getMatches() {
     return this.request('/matches');
+  }
+
+  // People who liked you and are waiting for an answer: [{ likeId, likedAt, user }]
+  getLikes() {
+    return this.request('/matches/likes');
   }
 
   unmatch(matchId) {

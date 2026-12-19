@@ -2,7 +2,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { SplashScreen } from '@capacitor/splash-screen';
 
 /*
- * Launch sequence: the PetaloMe flower makes ONE clockwise turn, then the app opens.
+ * Launch sequence: the Vibloom flower makes ONE clockwise turn, then the app opens.
  *
  * Android 12 and newer
  *   The system launch splash (drawable-v31/splash_icon_animated.xml) turns the flower once, starting the moment
