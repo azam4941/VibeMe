@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Android always draws an app icon inside the phone's own circle / rounded square, so the plate cannot be removed
+     (a transparent background shows up as a black disc on Pixel launchers). Instead the plate is exactly the launch
+     splash colour, and the flower fills almost all of it: when the icon grows into the splash on tap, the plate
+     melts into the splash background and only the flower is left. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@mipmap/ic_launcher_background"/>
+    <background android:drawable="@color/splash_background"/>
     <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
 </adaptive-icon>
