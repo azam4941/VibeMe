@@ -5,6 +5,7 @@ import { ArrowLeft, ShieldCheck, Heart, Smartphone } from 'lucide-react';
 import { auth } from '../services/firebase';
 import { RecaptchaVerifier, signInWithPhoneNumber, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import { Capacitor } from '@capacitor/core';
+import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import api from '../services/api';
 import './LoginPage.css';
 
@@ -69,8 +70,10 @@ const LoginPage = () => {
   const [serverCall, setServerCall] = useState(false);
   const [showWakeNote, setShowWakeNote] = useState(false);
   const { login, loginWithFirebase, loginWithGoogle } = useAuth();
-  // Google's sign-in popup does not work inside the Android WebView; the app needs a native plugin for that.
-  const googleAvailable = !Capacitor.isNativePlatform();
+  // Google does not allow its sign-in page inside the Android WebView, so the app signs in through the native
+  // plugin (account picker). An APK built before the plugin was added does not have it: it stays phone-only.
+  const isNative = Capacitor.isNativePlatform();
+  const googleAvailable = !isNative || Capacitor.isPluginAvailable('FirebaseAuthentication');
   const { showAlert } = useAlert();
   const otpRefs = useRef([]);
 
@@ -200,19 +203,36 @@ const LoginPage = () => {
   };
 
   // Google sign-in through Firebase Authentication; the backend verifies the resulting Firebase ID token.
+  // Website: Firebase popup. Android app: native Google account picker through the Capacitor plugin.
   const handleGoogleSignIn = async () => {
     setGoogleLoading(true);
     try {
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: 'select_account' });
-      const result = await signInWithPopup(auth, provider);
-      const idToken = await result.user.getIdToken();
+      let idToken;
+      if (isNative) {
+        await FirebaseAuthentication.signInWithGoogle();
+        ({ token: idToken } = await FirebaseAuthentication.getIdToken({ forceRefresh: false }));
+      } else {
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        const result = await signInWithPopup(auth, provider);
+        idToken = await result.user.getIdToken();
+      }
       await withServerWait(() => loginWithGoogle(idToken));
-      // The app has its own session now; do not leave a Firebase session behind in the browser.
-      signOut(auth).catch(() => {});
+      // The app has its own session now; do not leave a Firebase session behind on the device or in the browser.
+      if (isNative) FirebaseAuthentication.signOut().catch(() => {});
+      else signOut(auth).catch(() => {});
       showAlert('Logged in successfully!', 'success');
     } catch (err) {
       console.error('Google sign-in failed:', err.code || err.message);
+      if (isNative) FirebaseAuthentication.signOut().catch(() => {});
+      const nativeMessage = String(err?.message || '');
+      // Closing the Android account picker rejects with Google status 12501 ("cancelled").
+      if (isNative && (/^12501\b/.test(nativeMessage) || /cancel/i.test(nativeMessage))) return;
+      // Status 10 = this build's signing key is not registered for Google sign-in in Firebase.
+      if (isNative && /^10\b/.test(nativeMessage)) {
+        showAlert('Google sign-in is not set up for this version of the app yet. Please use your phone number.', 'error');
+        return;
+      }
       if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') return;
       if (err.code === 'auth/popup-blocked') {
         showAlert('Your browser blocked the Google sign-in window. Please allow pop-ups for this site and try again.', 'warning');
