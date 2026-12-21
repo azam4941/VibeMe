@@ -1,0 +1,42 @@
+/* SubscribeBanner.css — the "subscribe to unlock" strip, plus the shared look of a locked (blurred) photo */
+
+.lock-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 16px 8px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--purple-pale);
+  border: 1px solid var(--border);
+}
+.lock-banner-icon {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--purple);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.lock-banner-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--text2); }
+.lock-banner-text b { color: #fff; font-size: 13px; }
+.lock-banner .btn { flex-shrink: 0; }
+
+/* A locked photo is already a tiny blurred image from the server. The browser stretches it to fill the card, and the
+   extra blur hides any blockiness. Scaling up keeps the blurred edge from showing at the border. */
+.locked-photo {
+  filter: blur(10px);
+  transform: scale(1.12);
+}
+
+/* Shown instead of a photo when the server had nothing to blur (e.g. a photo that is not stored in the database). */
+.locked-photo-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--purple-light);
+  background: var(--purple-pale);
+}

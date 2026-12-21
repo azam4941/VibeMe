@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
-import { Bell, SlidersHorizontal, X, Heart, RefreshCw, MessageCircle } from 'lucide-react';
+import { Bell, SlidersHorizontal, X, Heart, RefreshCw, MessageCircle, Lock } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useAlert } from '../context/AlertContext';
 import SwipeCard from '../components/SwipeCard';
+import SubscribeBanner from '../components/SubscribeBanner';
 import api from '../services/api';
 import { GOAL_OPTIONS, MIN_AGE, MAX_AGE, getInitials } from '../utils/profile';
+import { hasFullAccess } from '../utils/subscription';
 import './DiscoverDeck.css';
 
 const DEFAULT_FILTERS = { minAge: MIN_AGE, maxAge: MAX_AGE, city: '', lookingFor: '' };
@@ -68,7 +70,12 @@ const DiscoverPage = () => {
     }
   }, [deck.length, loading, exhausted, error, filters, fetchDeck]);
 
+  const front = deck[0];
+  // Without a subscription the server sends blurred, nameless cards (`locked`): they can be looked at but not liked or passed.
+  const locked = !!front?.locked || !hasFullAccess(user);
+
   const handleSwipe = async (target, action) => {
+    if (locked) { navigate('/subscribe'); return; } // liking and passing are part of the subscription
     setExitDir(action === 'like' ? 1 : -1);
     setDeck((prev) => prev.filter((c) => c._id !== target._id));
     try {
@@ -79,8 +86,6 @@ const DiscoverPage = () => {
       setDeck((prev) => [target, ...prev]); // put the card back
     }
   };
-
-  const front = deck[0];
 
   const openFilters = () => { setDraft(filters); setShowFilters(true); };
   const applyFilters = () => {
@@ -104,6 +109,13 @@ const DiscoverPage = () => {
           </button>
         </div>
       </header>
+
+      {locked && (
+        <SubscribeBanner
+          title="Subscribe to see who they are"
+          text="Profiles stay blurred, and liking and passing are locked, until you subscribe."
+        />
+      )}
 
       <div className="deck-stage">
         {loading && deck.length === 0 ? (
@@ -135,7 +147,7 @@ const DiscoverPage = () => {
                   index={i}
                   totalCards={arr.length}
                   onSwipe={handleSwipe}
-                  onClick={() => navigate(`/user/${u._id}`)}
+                  onClick={() => navigate(u.locked ? '/subscribe' : `/user/${u._id}`)}
                 />
               ))}
             </AnimatePresence>
@@ -145,11 +157,21 @@ const DiscoverPage = () => {
 
       {front && (
         <div className="deck-actions">
-          <button className="deck-action pass" onClick={() => handleSwipe(front, 'pass')} aria-label="Pass">
+          <button
+            className={`deck-action pass ${locked ? 'locked' : ''}`}
+            onClick={() => handleSwipe(front, 'pass')}
+            aria-label={locked ? 'Pass (subscription required)' : 'Pass'}
+          >
             <X size={30} />
+            {locked && <span className="deck-action-lock"><Lock size={13} /></span>}
           </button>
-          <button className="deck-action like" onClick={() => handleSwipe(front, 'like')} aria-label="Like">
+          <button
+            className={`deck-action like ${locked ? 'locked' : ''}`}
+            onClick={() => handleSwipe(front, 'like')}
+            aria-label={locked ? 'Like (subscription required)' : 'Like'}
+          >
             <Heart size={30} />
+            {locked && <span className="deck-action-lock"><Lock size={13} /></span>}
           </button>
         </div>
       )}

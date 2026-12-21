@@ -2,6 +2,7 @@ import { Controller, Get, Put, Post, Delete, Body, Param, Req, UseGuards } from 
 import { UsersService } from './users.service';
 import { JwtAuthGuard } from '../common/jwt-auth.guard';
 import { UpdateProfileDto, BlockUserDto } from '../common/dto';
+import { hasFullAccess } from '../common/subscription.constants';
 
 @Controller('users')
 export class UsersController {
@@ -80,6 +81,12 @@ export class UsersController {
     const targetBlocked = await this.usersService.isBlockedByUser(id, req.user.userId);
     if (viewerBlocked || targetBlocked || user.isBlocked || user.accountStatus !== 'active') {
       return { error: 'User not available', _id: id };
+    }
+
+    // Without a subscription, other people's profiles are blurred and nameless (a user's own profile is always shown in full).
+    if (id !== req.user.userId) {
+      const viewer = await this.usersService.findById(req.user.userId);
+      if (!hasFullAccess(viewer)) return await this.usersService.getLockedProfile(user);
     }
 
     return await this.usersService.getPublicProfile(user);

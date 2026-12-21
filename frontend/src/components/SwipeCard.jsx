@@ -1,7 +1,8 @@
 import React from 'react';
 import { motion, useMotionValue, useTransform, useAnimation } from 'framer-motion';
-import { MapPin, BadgeCheck } from 'lucide-react';
+import { MapPin, BadgeCheck, Lock } from 'lucide-react';
 import { getInitials, goalLabel } from '../utils/profile';
+import './SubscribeBanner.css'; // the shared look of a locked (blurred) photo
 
 // The exit direction comes from <AnimatePresence custom={dir}> so button taps and drags animate the same way.
 const variants = {
@@ -21,6 +22,8 @@ const SwipeCard = ({ user, index, totalCards, onSwipe, onClick }) => {
   const controls = useAnimation();
 
   const isFront = index === 0;
+  // Without a subscription the server sends a blurred, nameless card: it cannot be swiped, only tapped (to subscribe).
+  const locked = !!user.locked;
 
   const handleDragEnd = (_, info) => {
     const threshold = 110;
@@ -49,24 +52,30 @@ const SwipeCard = ({ user, index, totalCards, onSwipe, onClick }) => {
         y: isFront ? 0 : index === 1 ? 14 : 28,
       }}
       animate={controls}
-      drag={isFront ? 'x' : false}
+      drag={isFront && !locked ? 'x' : false}
       dragConstraints={{ left: 0, right: 0, top: 0, bottom: 0 }}
       dragElastic={0.9}
       onDragEnd={handleDragEnd}
       onTap={isFront ? onClick : undefined}
     >
-      <div className="deck-card">
+      <div className={`deck-card ${locked ? 'locked' : ''}`}>
         {user.profilePhoto ? (
-          <img className="deck-photo" src={user.profilePhoto} alt={user.name} draggable={false} />
+          <img className={`deck-photo ${locked ? 'locked-photo' : ''}`} src={user.profilePhoto} alt={locked ? 'Locked profile' : user.name} draggable={false} />
+        ) : locked ? (
+          <div className="deck-photo locked-photo-fallback"><Lock size={48} /></div>
         ) : (
           <div className="deck-photo deck-photo-fallback">{getInitials(user.name)}</div>
         )}
 
-        {isFront && (
+        {isFront && !locked && (
           <>
             <motion.div style={{ opacity: likeOpacity }} className="deck-stamp like">LIKE</motion.div>
             <motion.div style={{ opacity: nopeOpacity }} className="deck-stamp nope">NOPE</motion.div>
           </>
+        )}
+
+        {locked && (
+          <div className="deck-lock-chip"><Lock size={13} /> Subscribe to see who</div>
         )}
 
         <div className="deck-gradient" />

@@ -4,6 +4,8 @@ import { UsersService } from '../users/users.service';
 import { ChatService } from '../chat/chat.service';
 import { NotificationService } from '../notifications/notification.service';
 import { isProfileComplete } from '../common/dating.constants';
+import { hasFullAccess } from '../common/subscription.constants';
+import { UserDoc } from '../users/user.model';
 import {
   COLLECTIONS,
   FirestoreService,
@@ -66,8 +68,9 @@ export class MatchingService {
       // Tell them, but only for a new like on someone who has not answered us (they never liked or passed us), and
       // never twice for the same like. Not awaited: a slow push must not slow the swipe down.
       if (!theirSwipe && previous?.action !== 'like') {
+        // A person without a subscription is only told that SOMEONE likes them, not who.
         this.notificationService
-          .notifyLike(target._id, me.name, me._id)
+          .notifyLike(target._id, me.name, me._id, hasFullAccess(target))
           .catch((e) => this.logger.warn(`Could not notify ${target._id} about a like: ${e?.message || e}`));
       }
       return { matched: false };
@@ -83,6 +86,7 @@ export class MatchingService {
    */
   async getLikes(userId: string) {
     const me = await this.usersService.findById(userId);
+    const hasAccess = hasFullAccess(me); // without a subscription the people come back blurred and nameless
     const blockedIds = new Set(me.blockedUsers.map((b) => b.userId));
 
     const received = (await this.swipes.findWhere([['to', '==', userId]]))
@@ -100,14 +104,20 @@ export class MatchingService {
 
     const people = new Map((await this.usersService.findManyByIds(waiting.map((s) => s.from))).map((u) => [u._id, u]));
 
-    const result: any[] = [];
+    const visible: { like: (typeof waiting)[number]; other: UserDoc }[] = [];
     for (const s of waiting) {
       const other = people.get(s.from);
       if (!other || other.accountStatus !== 'active' || other.isBlocked) continue;
       if (other.blockedUsers?.some((b) => b.userId === userId)) continue;
-      result.push({ likeId: s._id, likedAt: s.createdAt, user: this.usersService.toCard(other) });
+      visible.push({ like: s, other });
     }
-    return result;
+    return Promise.all(
+      visible.map(async ({ like, other }) => ({
+        likeId: like._id,
+        likedAt: like.createdAt,
+        user: await this.usersService.cardFor(hasAccess, other),
+      })),
+    );
   }
 
   private async createMatch(meId: string, otherId: string, other: any) {
@@ -136,7 +146,8 @@ export class MatchingService {
       const me = await this.usersService.findById(meId);
       await Promise.allSettled([
         this.notificationService.notifyMatch(meId, other.name, match.roomId),
-        this.notificationService.notifyMatch(otherId, me.name, match.roomId),
+        // The other person may have let their subscription lapse since they liked: then they are not told who it is.
+        this.notificationService.notifyMatch(otherId, me.name, match.roomId, hasFullAccess(other)),
       ]);
     }
 
@@ -153,6 +164,7 @@ export class MatchingService {
   /** Active matches for a user, newest first, hiding people who are blocked/paused/deleted. */
   async getMatches(userId: string) {
     const me = await this.usersService.findById(userId);
+    const hasAccess = hasFullAccess(me); // without a subscription the matches are blurred, nameless and cannot be opened
     const blockedIds = new Set(me.blockedUsers.map((b) => b.userId));
 
     const mine = (await this.matches.findWhere([['users', 'array-contains', userId]]))
@@ -170,6 +182,17 @@ export class MatchingService {
       const other = others.get(otherId);
       if (!other || other.accountStatus !== 'active' || other.isBlocked || blockedIds.has(other._id)) continue;
       if (other.blockedUsers?.some((b) => b.userId === userId)) continue;
+
+      if (!hasAccess) {
+        // Locked: no name, blurred photo, and no room id (chat needs a subscription anyway).
+        result.push({
+          matchId: m._id,
+          matchedAt: m.createdAt,
+          roomId: null,
+          user: await this.usersService.toLockedCard(other),
+        });
+        continue;
+      }
 
       // Rooms are normally created with the match; backfill if one is somehow missing.
       let roomId = m.roomId;

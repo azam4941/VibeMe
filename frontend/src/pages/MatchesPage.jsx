@@ -1,14 +1,18 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Heart, UserX, MessageCircle, X } from 'lucide-react';
+import { Heart, UserX, MessageCircle, X, Lock } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { useAlert } from '../context/AlertContext';
+import SubscribeBanner from '../components/SubscribeBanner';
 import api from '../services/api';
 import socketService from '../services/socket';
 import { getInitials } from '../utils/profile';
+import { hasFullAccess } from '../utils/subscription';
 import './MatchesPage.css';
 
 const MatchesPage = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { showAlert } = useAlert();
   const [matches, setMatches] = useState([]);
   const [likes, setLikes] = useState([]); // people who liked you and are waiting for your answer
@@ -83,6 +87,10 @@ const MatchesPage = () => {
     }
   };
 
+  // Without a subscription the server sends blurred, nameless people (`user.locked`): counted, but not opened,
+  // answered or chatted with until the person subscribes.
+  const locked = !hasFullAccess(user) || likes.some((l) => l.user.locked) || matches.some((m) => m.user.locked);
+
   const summary = [
     likes.length > 0 && `${likes.length} ${likes.length === 1 ? 'person likes' : 'people like'} you`,
     matches.length > 0 && `${matches.length} ${matches.length === 1 ? 'match' : 'matches'}`,
@@ -104,11 +112,35 @@ const MatchesPage = () => {
         </div>
       ) : (
         <>
+          {locked && (
+            <SubscribeBanner
+              title={likes.length > 0
+                ? `${likes.length} ${likes.length === 1 ? 'person likes' : 'people like'} you. Subscribe to see who`
+                : 'Subscribe to see who likes you'}
+              text="Likes and matches stay blurred, and liking back and chatting are locked, until you subscribe."
+            />
+          )}
+
           {likes.length > 0 && (
             <section className="likes-section" aria-label="People who like you">
               <h2 className="section-title">Likes you <span className="section-count">{likes.length}</span></h2>
               <div className="likes-row">
-                {likes.map((l) => (
+                {likes.map((l) => (l.user.locked ? (
+                  <div
+                    key={l.likeId}
+                    className="like-tile locked"
+                    onClick={() => navigate('/subscribe')}
+                  >
+                    {l.user.profilePhoto
+                      ? <img src={l.user.profilePhoto} alt="Locked profile" className="match-tile-photo locked-photo" />
+                      : <div className="match-tile-photo locked-photo-fallback"><Lock size={32} /></div>}
+                    <div className="match-tile-gradient" />
+                    <div className="like-tile-info">
+                      <div className="match-tile-name">{l.user.name}{l.user.age ? `, ${l.user.age}` : ''}</div>
+                      <div className="match-tile-cta"><Lock size={12} /> Subscribe to see</div>
+                    </div>
+                  </div>
+                ) : (
                   <div
                     key={l.likeId}
                     className="like-tile"
@@ -140,19 +172,25 @@ const MatchesPage = () => {
                       </div>
                     </div>
                   </div>
-                ))}
+                )))}
               </div>
             </section>
           )}
 
           {matches.length === 0 ? (
             likes.length > 0 ? (
-              <p className="matches-note">No matches yet. Like someone back above to start chatting.</p>
+              <p className="matches-note">
+                {locked ? 'Subscribe to see who likes you and start chatting.' : 'No matches yet. Like someone back above to start chatting.'}
+              </p>
             ) : (
               <div className="matches-state">
                 <div className="matches-empty-icon"><Heart size={34} /></div>
                 <h3>No matches yet</h3>
-                <p>Like people on the Discover tab. When someone likes you, they show up here, and when you like each other you match and can chat.</p>
+                <p>
+                  {locked
+                    ? 'When someone likes you, they show up here. Subscribe to see who they are and like them back.'
+                    : 'Like people on the Discover tab. When someone likes you, they show up here, and when you like each other you match and can chat.'}
+                </p>
                 <button className="btn btn-primary btn-sm" onClick={() => navigate('/discover')}>Start discovering</button>
               </div>
             )
@@ -160,7 +198,22 @@ const MatchesPage = () => {
             <>
               {likes.length > 0 && <h2 className="section-title">Your matches <span className="section-count">{matches.length}</span></h2>}
               <div className="matches-grid">
-                {matches.map((m) => (
+                {matches.map((m) => (m.user.locked ? (
+                  <div
+                    key={m.matchId}
+                    className="match-tile locked"
+                    onClick={() => navigate('/subscribe')}
+                  >
+                    {m.user.profilePhoto
+                      ? <img src={m.user.profilePhoto} alt="Locked match" className="match-tile-photo locked-photo" />
+                      : <div className="match-tile-photo locked-photo-fallback"><Lock size={32} /></div>}
+                    <div className="match-tile-gradient" />
+                    <div className="match-tile-info">
+                      <div className="match-tile-name">{m.user.name}{m.user.age ? `, ${m.user.age}` : ''}</div>
+                      <div className="match-tile-cta"><Lock size={12} /> Subscribe to chat</div>
+                    </div>
+                  </div>
+                ) : (
                   <div
                     key={m.matchId}
                     className="match-tile"
@@ -178,7 +231,7 @@ const MatchesPage = () => {
                       <div className="match-tile-cta"><MessageCircle size={12} /> Say hi</div>
                     </div>
                   </div>
-                ))}
+                )))}
               </div>
             </>
           )}

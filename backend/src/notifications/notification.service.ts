@@ -117,7 +117,17 @@ export class NotificationService {
     );
   }
 
-  async notifyMatch(userId: string, otherName: string, roomId: string) {
+  /** `reveal` is false for someone without a subscription: they are told it is a match, but not with whom. */
+  async notifyMatch(userId: string, otherName: string, roomId: string, reveal = true) {
+    if (!reveal) {
+      return this.create(
+        userId,
+        'match',
+        "It's a match!",
+        'Subscribe to see who it is and start chatting.',
+        { screen: 'Matches' },
+      );
+    }
     return this.create(
       userId,
       'match',
@@ -127,8 +137,21 @@ export class NotificationService {
     );
   }
 
-  /** Someone liked this user and this user has not answered yet; the like shows up in their Matches tab. */
-  async notifyLike(userId: string, likerName: string, likerId: string) {
+  /**
+   * Someone liked this user and this user has not answered yet; the like shows up in their Matches tab.
+   * `reveal` is false for someone without a subscription: they are told that someone likes them, not who
+   * (and the notification carries no user id).
+   */
+  async notifyLike(userId: string, likerName: string, likerId: string, reveal = true) {
+    if (!reveal) {
+      return this.create(
+        userId,
+        'like',
+        'Someone likes you',
+        'Subscribe to see who it is and like them back.',
+        { screen: 'Matches' },
+      );
+    }
     return this.create(
       userId,
       'like',

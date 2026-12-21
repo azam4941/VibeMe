@@ -128,6 +128,28 @@
   background: rgba(0, 0, 0, 0.25);
 }
 
+/* Locked card (no subscription): blurred photo, no swiping, a chip that says why */
+.deck-card.locked { cursor: pointer; }
+.deck-card-wrap:has(.deck-card.locked) { cursor: pointer; }
+.deck-lock-chip {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 16px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(6px);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 /* LIKE / NOPE stamps */
 .deck-stamp {
   position: absolute;
@@ -166,6 +188,21 @@
 .deck-action:active { transform: scale(0.9); }
 .deck-action.pass { color: var(--red); border-color: var(--red); }
 .deck-action.like { color: var(--teal); border-color: var(--teal); }
+/* No subscription: the buttons look switched off and open the paywall instead of swiping */
+.deck-action.locked { position: relative; opacity: 0.55; }
+.deck-action-lock {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--purple);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 
 /* Empty / loading / error */
 .deck-state {

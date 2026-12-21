@@ -1,7 +1,6 @@
 import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
 import { DiscoveryService } from './discovery.service';
 import { JwtAuthGuard } from '../common/jwt-auth.guard';
-import { SubscriptionGuard } from '../common/subscription.guard';
 import { DiscoverQueryDto } from '../common/dto';
 import { INTEREST_OPTIONS, GENDERS, RELATIONSHIP_GOALS } from '../common/dating.constants';
 
@@ -13,9 +12,10 @@ export class DiscoveryController {
   /**
    * GET /api/discover
    * Next batch of profiles to swipe on, filtered by the viewer's preferences (and optional age/city/goal).
+   * Open to everyone: an account without a subscription gets blurred, nameless cards (`locked: true`) and cannot
+   * swipe on them (POST /matches/swipe answers 402).
    */
   @Get()
-  @UseGuards(SubscriptionGuard)
   async discover(@Query() query: DiscoverQueryDto, @Req() req) {
     const num = (v?: string) => (v !== undefined && v !== '' && !isNaN(Number(v)) ? Number(v) : undefined);
     return this.discoveryService.getDeck(req.user.userId, {

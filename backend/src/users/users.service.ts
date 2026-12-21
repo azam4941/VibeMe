@@ -18,6 +18,8 @@ import {
   MAX_PHOTOS,
   RELATIONSHIP_GOALS,
 } from '../common/dating.constants';
+import { LOCKED_NAME } from '../common/subscription.constants';
+import { blurPhoto } from '../common/photo-blur';
 
 const sha256 = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
 
@@ -239,6 +241,34 @@ export class UsersService {
       ...this.toCard(user),
       photos: await this.getGallery(user),
     };
+  }
+
+  /**
+   * What someone WITHOUT a subscription gets to see of another person: no name, only the age, and a blurred
+   * low-resolution photo made on the server (the real photo is never sent). Everything else (city, bio, interests,
+   * goal, verification) is left out on purpose. `locked: true` tells the app to draw it as a locked card.
+   */
+  async toLockedCard(user: UserDoc): Promise<Record<string, any>> {
+    const blurred = await blurPhoto(user.profilePhoto);
+    return {
+      _id: user._id,
+      name: LOCKED_NAME,
+      age: calculateAge(user.dateOfBirth),
+      profilePhoto: blurred,
+      photoCount: blurred ? 1 : 0,
+      locked: true,
+    };
+  }
+
+  /** The profile-detail version of `toLockedCard`: still one blurred photo only, never the gallery. */
+  async getLockedProfile(user: UserDoc): Promise<Record<string, any>> {
+    const card = await this.toLockedCard(user);
+    return { ...card, photos: card.profilePhoto ? [card.profilePhoto] : [] };
+  }
+
+  /** One card for a viewer: the normal card with a subscription, the blurred nameless one without. */
+  async cardFor(viewerHasAccess: boolean, user: UserDoc): Promise<Record<string, any>> {
+    return viewerHasAccess ? this.toCard(user) : this.toLockedCard(user);
   }
 
   // ───── Safety: Block/Report ─────

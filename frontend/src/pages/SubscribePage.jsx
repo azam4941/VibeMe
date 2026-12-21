@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { Crown, Check, Flame, Heart, MessageCircle, Video, ShieldCheck, AlertCircle, Loader2, ArrowLeft } from 'lucide-react';
+import { Crown, Check, Eye, Flame, Heart, MessageCircle, Video, ShieldCheck, AlertCircle, Loader2, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import {
@@ -9,7 +9,8 @@ import {
 import './SubscribePage.css';
 
 const BENEFITS = [
-  { icon: <Flame size={16} />, text: 'Unlimited swiping on new people' },
+  { icon: <Eye size={16} />, text: 'See who likes you, with no blur' },
+  { icon: <Flame size={16} />, text: 'Like or pass on anyone, unlimited' },
   { icon: <Heart size={16} />, text: 'Match with people who like you back' },
   { icon: <MessageCircle size={16} />, text: 'Chat with all your matches' },
   { icon: <Video size={16} />, text: 'Voice and video calls' },
@@ -124,15 +125,20 @@ const SubscribePage = () => {
   return (
     <div className="sub-page">
       <div className="sub-hero">
-        {canLeave && (
-          <button className="sub-back" onClick={() => navigate(-1)} aria-label="Back"><ArrowLeft size={20} /></button>
-        )}
+        {/* Without a subscription people can still browse (blurred), so they can always go back. */}
+        <button
+          className="sub-back"
+          onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/discover', { replace: true }))}
+          aria-label="Back"
+        >
+          <ArrowLeft size={20} />
+        </button>
         <div className="sub-crown"><Crown size={28} /></div>
         <h1 className="sub-title">{canLeave ? 'Your subscription' : 'Unlock Vibloom'}</h1>
         <p className="sub-sub">
           {canLeave
             ? 'Add more time any time. It stacks on what you have left.'
-            : 'Vibloom is free for women. Subscribe to start swiping, matching and chatting.'}
+            : 'Vibloom is free for women. Subscribe to see who likes you, like and pass on people, match and chat.'}
         </p>
       </div>
 

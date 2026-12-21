@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  MessageCircle, Video, MapPin, BadgeCheck, Info, ChevronLeft, Flag, Ban, Heart, X,
+  MessageCircle, Video, MapPin, BadgeCheck, Info, ChevronLeft, Flag, Ban, Heart, X, Lock,
 } from 'lucide-react';
 import './UserDetailPage.css';
 import './ProfileView.css';
+import '../components/SubscribeBanner.css'; // the shared look of a locked (blurred) photo
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useAlert } from '../context/AlertContext';
@@ -119,6 +120,8 @@ const UserDetailPage = () => {
   }
 
   const photos = profile.photos?.length ? profile.photos : (profile.profilePhoto ? [profile.profilePhoto] : []);
+  // Without a subscription the server sends a blurred, nameless profile (`locked`): no details, no liking, no messaging.
+  const locked = !!profile.locked;
 
   return (
     <div className="pv-page">
@@ -133,9 +136,16 @@ const UserDetailPage = () => {
 
         <div className="pv-gallery" ref={galleryRef} onScroll={onGalleryScroll}>
           {photos.length === 0 ? (
-            <div className="pv-photo pv-photo-fallback">{getInitials(profile.name)}</div>
+            locked
+              ? <div className="pv-photo locked-photo-fallback"><Lock size={56} /></div>
+              : <div className="pv-photo pv-photo-fallback">{getInitials(profile.name)}</div>
           ) : photos.map((src, i) => (
-            <img key={i} src={src} alt={`${profile.name} ${i + 1}`} className="pv-photo" />
+            <img
+              key={i}
+              src={src}
+              alt={locked ? 'Locked profile' : `${profile.name} ${i + 1}`}
+              className={`pv-photo ${locked ? 'locked-photo' : ''}`}
+            />
           ))}
         </div>
       </div>
@@ -149,24 +159,36 @@ const UserDetailPage = () => {
           <h1>{profile.name}{profile.age ? `, ${profile.age}` : ''}</h1>
           {profile.isVerified && <BadgeCheck size={24} className="pv-verified" />}
         </div>
-        {profile.location && <div className="pv-meta"><MapPin size={14} /> {profile.location}</div>}
-        {profile.lookingFor && <div className="pv-goal">Looking for: {goalLabel(profile.lookingFor)}</div>}
-
-        <section className="pv-section">
-          <h2>About</h2>
-          <p>{profile.bio || 'No bio yet.'}</p>
-        </section>
-
-        {profile.interests?.length > 0 && (
+        {locked ? (
           <section className="pv-section">
-            <h2>Interests</h2>
-            <div className="pv-tags">
-              {profile.interests.map((i) => <span key={i} className="pv-tag">{i}</span>)}
-            </div>
+            <h2><Lock size={14} /> Locked</h2>
+            <p>Subscribe to see who this is, and to like or pass on them.</p>
+            <button className="btn btn-primary btn-block" style={{ marginTop: 12 }} onClick={() => navigate('/subscribe')}>
+              <Lock size={16} /> Subscribe to unlock
+            </button>
           </section>
+        ) : (
+          <>
+            {profile.location && <div className="pv-meta"><MapPin size={14} /> {profile.location}</div>}
+            {profile.lookingFor && <div className="pv-goal">Looking for: {goalLabel(profile.lookingFor)}</div>}
+
+            <section className="pv-section">
+              <h2>About</h2>
+              <p>{profile.bio || 'No bio yet.'}</p>
+            </section>
+
+            {profile.interests?.length > 0 && (
+              <section className="pv-section">
+                <h2>Interests</h2>
+                <div className="pv-tags">
+                  {profile.interests.map((i) => <span key={i} className="pv-tag">{i}</span>)}
+                </div>
+              </section>
+            )}
+          </>
         )}
 
-        {!isSelf && (
+        {!isSelf && !locked && (
           <div className="pv-safety">
             <button className="pv-link" onClick={() => setShowReportModal(true)}><Flag size={15} /> Report</button>
             <button className="pv-link danger" onClick={handleBlockUser}><Ban size={15} /> Block</button>
@@ -175,7 +197,8 @@ const UserDetailPage = () => {
       </div>
 
       {/* Sticky action bar */}
-      {!isSelf && (
+      {/* A locked profile has no like/pass/message bar: its Subscribe button sits in the page body above. */}
+      {!isSelf && !locked && (
         <div className="pv-actions">
           {match ? (
             <>

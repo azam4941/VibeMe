@@ -32,13 +32,22 @@ export const SUBSCRIPTION_PLAN_IDS: string[] = SUBSCRIPTION_PLANS.map(p => p.id)
  */
 export const FREE_GENDERS: readonly string[] = ['woman'];
 
+/**
+ * What an account without a subscription sees instead of a person's name. Those accounts can browse, but every
+ * profile is shown blurred and nameless (see `toLockedCard` in UsersService) until they subscribe.
+ */
+export const LOCKED_NAME = 'Someone';
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function getPlan(planId: string): SubscriptionPlan | undefined {
   return SUBSCRIPTION_PLANS.find(p => p.id === planId);
 }
 
-/** Does this account have to hold a subscription to use discovery, matches and chat? */
+/**
+ * Does this account have to hold a subscription for full access? Without one it can still browse, but sees blurred,
+ * nameless profiles and cannot like, pass, see who liked it, or chat.
+ */
 export function requiresSubscription(user: any): boolean {
   if (!user) return true;
   if (user.isAdmin) return false;

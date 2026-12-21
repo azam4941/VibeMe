@@ -49,8 +49,11 @@ function ProfileGuard({ children }) {
   return children;
 }
 
-/* Men need an active subscription (women are free): everything except the profile page sits behind the paywall. */
-const OPEN_WITHOUT_SUBSCRIPTION = ['/profile'];
+/* Men need an active subscription (women are free). Without one they still get a LOCKED view of Discover, Matches,
+   Notifications and other people's profiles (blurred, nameless, no liking or passing, see backend `toLockedCard`).
+   Chat and calls stay behind the paywall: those routes send them to /subscribe. */
+const OPEN_WITHOUT_SUBSCRIPTION = ['/profile', '/discover', '/matches', '/notifications'];
+const isOpenWithoutSubscription = (path) => OPEN_WITHOUT_SUBSCRIPTION.includes(path) || path.startsWith('/user/');
 
 function SubscriptionGate({ children }) {
   const { user, updateLocalUser } = useAuth();
@@ -63,7 +66,7 @@ function SubscriptionGate({ children }) {
     return () => window.removeEventListener('subscription-required', onRequired);
   });
 
-  if (!hasFullAccess(user) && !OPEN_WITHOUT_SUBSCRIPTION.includes(location.pathname)) {
+  if (!hasFullAccess(user) && !isOpenWithoutSubscription(location.pathname)) {
     return <Navigate to="/subscribe" replace />;
   }
   return children;

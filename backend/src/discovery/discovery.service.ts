@@ -3,6 +3,7 @@ import { User, UserDoc } from '../users/user.model';
 import { UsersService } from '../users/users.service';
 import { Swipe } from '../matching/match.model';
 import { isProfileComplete, MIN_AGE, MAX_AGE } from '../common/dating.constants';
+import { hasFullAccess } from '../common/subscription.constants';
 import { COLLECTIONS, Doc, FirestoreService, FsCollection } from '../firestore/firestore.service';
 
 export interface DeckFilters {
@@ -124,11 +125,14 @@ export class DiscoveryService {
     // against the fresh data in case the cached pool was slightly out of date.
     const full = await this.usersService.findManyByIds(picked.map((u) => u._id));
     const byId = new Map(full.map((u) => [u._id, u]));
-    const cards = picked
+    const people = picked
       .map((p) => byId.get(p._id))
-      .filter((u): u is UserDoc => !!u && this.matchesFilters(u, viewer, opts) && !!u.profilePhoto)
-      .map((u) => this.usersService.toCard(u));
+      .filter((u): u is UserDoc => !!u && this.matchesFilters(u, viewer, opts) && !!u.profilePhoto);
 
-    return { users: cards };
+    // Without a subscription the cards are blurred and nameless; the real photo and name never leave the server.
+    const hasAccess = hasFullAccess(viewer);
+    const cards = await Promise.all(people.map((u) => this.usersService.cardFor(hasAccess, u)));
+
+    return { users: cards, locked: !hasAccess };
   }
 }
