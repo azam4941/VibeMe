@@ -13,6 +13,7 @@ import {
 import './ChatPage.css';
 import api from '../services/api';
 import socketService from '../services/socket';
+import { CALLS_ENABLED } from '../config/features';
 
 const ChatPage = () => {
   const { roomId } = useParams();
@@ -511,12 +512,16 @@ const ChatPage = () => {
                 </div>
 
                 <div className="header-actions">
-                  <button className="btn btn-icon btn-sm" title="Voice Call" onClick={handleVoiceCall}>
-                    <Phone size={16} />
-                  </button>
-                  <button className="btn btn-icon btn-sm" title="Video Call" onClick={handleVideoCall}>
-                    <Video size={16} />
-                  </button>
+                  {CALLS_ENABLED && (
+                    <>
+                      <button className="btn btn-icon btn-sm" title="Voice Call" onClick={handleVoiceCall}>
+                        <Phone size={16} />
+                      </button>
+                      <button className="btn btn-icon btn-sm" title="Video Call" onClick={handleVideoCall}>
+                        <Video size={16} />
+                      </button>
+                    </>
+                  )}
 
                   <div className="relative safety-menu-container">
                     <button className="btn btn-icon btn-sm" onClick={() => setShowSafetyMenu(!showSafetyMenu)}>

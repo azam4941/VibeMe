@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsArray, IsEnum, IsIn, IsDateString, MaxLength, MinLength, ArrayMaxSize, ArrayUnique, Matches } from 'class-validator';
+import { IsString, IsOptional, IsArray, IsEnum, IsIn, IsDateString, IsNumber, Min, Max, MaxLength, MinLength, ArrayMaxSize, ArrayUnique, Matches } from 'class-validator';
 import { GENDERS, RELATIONSHIP_GOALS, MAX_PHOTOS } from './dating.constants';
 import { SUBSCRIPTION_PLAN_IDS } from './subscription.constants';
 
@@ -98,6 +98,21 @@ export class UpdateProfileDto {
   @IsString()
   @IsEnum(['online', 'busy', 'offline'])
   currentStatus?: string;
+}
+
+// ───── Location ─────
+
+/** The phone's approximate position. The server rounds it (about 1 km) before storing and never echoes it back. */
+export class UpdateLocationDto {
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(-90)
+  @Max(90)
+  latitude: number;
+
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(-180)
+  @Max(180)
+  longitude: number;
 }
 
 // ───── Discovery DTOs ─────

@@ -4,6 +4,7 @@ import { UsersService } from '../users/users.service';
 import { Swipe } from '../matching/match.model';
 import { isProfileComplete, MIN_AGE, MAX_AGE } from '../common/dating.constants';
 import { hasFullAccess } from '../common/subscription.constants';
+import { hasGeo, ringBetween, ringLabel, UNKNOWN_RING } from '../common/geo';
 import { COLLECTIONS, Doc, FirestoreService, FsCollection } from '../firestore/firestore.service';
 
 export interface DeckFilters {
@@ -23,7 +24,7 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n
  */
 const POOL_FIELDS = [
   'name', 'gender', 'interestedIn', 'dateOfBirth', 'location', 'interests', 'lookingFor',
-  'accountStatus', 'isBlocked', 'blockedUsers', 'photoCount', 'lastActiveAt',
+  'accountStatus', 'isBlocked', 'blockedUsers', 'photoCount', 'lastActiveAt', 'geoLat', 'geoLng',
 ];
 
 /** How long a scanned pool of profiles is reused. Short enough that new sign-ups show up within a minute. */
@@ -115,10 +116,24 @@ export class DiscoveryService {
     const limit = clamp(filters.limit || 15, 1, 50);
     const opts = { excluded, earliestDob, latestDob, filters };
 
+    // Nearest first: people are grouped in distance rings (within 5 km, 10 km, 25 km ...) and, inside a ring, the most
+    // recently active come first. As the nearby people are swiped away the deck reaches further out by itself. Anyone
+    // whose position is unknown, and everyone when the viewer has not shared theirs, goes by recent activity alone.
+    // The filters above have already narrowed the list, so a chosen age/city/goal always applies.
+    const rings = new Map<string, number>();
     const picked = pools
       .flat()
       .filter((u) => this.matchesFilters(u, viewer, opts))
-      .sort((a, b) => (b.lastActiveAt?.getTime() || 0) - (a.lastActiveAt?.getTime() || 0) || (a._id < b._id ? -1 : 1))
+      .map((u) => {
+        rings.set(u._id, ringBetween(viewer, u));
+        return u;
+      })
+      .sort(
+        (a, b) =>
+          rings.get(a._id)! - rings.get(b._id)! ||
+          (b.lastActiveAt?.getTime() || 0) - (a.lastActiveAt?.getTime() || 0) ||
+          (a._id < b._id ? -1 : 1),
+      )
       .slice(0, limit);
 
     // Load the full documents (with the primary photo) for just the cards being returned, and re-check them
@@ -131,8 +146,16 @@ export class DiscoveryService {
 
     // Without a subscription the cards are blurred and nameless; the real photo and name never leave the server.
     const hasAccess = hasFullAccess(viewer);
-    const cards = await Promise.all(people.map((u) => this.usersService.cardFor(hasAccess, u)));
+    const cards = await Promise.all(
+      people.map(async (u) => {
+        const card = await this.usersService.cardFor(hasAccess, u);
+        // Only a coarse ring ("Within 10 km") is ever shown, never coordinates; locked cards stay as bare as before.
+        const label = hasAccess ? ringLabel(rings.get(u._id) ?? UNKNOWN_RING) : null;
+        return label ? { ...card, distanceLabel: label } : card;
+      }),
+    );
 
-    return { users: cards, locked: !hasAccess };
+    // `nearby` = the deck is ordered by distance; false tells the app to offer "use my location".
+    return { users: cards, locked: !hasAccess, nearby: hasGeo(viewer) };
   }
 }

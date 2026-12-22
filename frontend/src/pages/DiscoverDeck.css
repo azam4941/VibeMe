@@ -22,6 +22,8 @@
 }
 .deck-logo span { color: var(--purple-light); }
 .deck-header-actions { display: flex; gap: 8px; }
+/* The Allow / Not now pair on the "See people near you first" banner (it reuses .lock-banner). */
+.deck-location-actions { flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; }
 .deck-icon-btn {
   width: 38px;
   height: 38px;

@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, useCallback, useRef } f
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 import socketService from '../services/socket';
+import { CALLS_ENABLED } from '../config/features';
 
 const CallContext = createContext(null);
 
@@ -80,6 +81,9 @@ export function CallProvider({ children }) {
 
     socketService.connect();
     socketService.register(user._id);
+
+    // Calls are switched off (config/features.js): stay connected for chat, but never listen for call events.
+    if (!CALLS_ENABLED) return undefined;
 
     const handleIncoming = (data) => {
       console.log('[Call] 📞 Incoming call from:', data.callerName, 'type:', data.type);
@@ -223,6 +227,7 @@ export function CallProvider({ children }) {
 
   // Navigate immediately, WebRTC setup happens on VideoCallPage mount
   const initiateCall = useCallback(async (peerId, peerName, type = 'video') => {
+    if (!CALLS_ENABLED) throw new Error('Calls are not available right now.');
     if (callStateRef.current !== 'idle') return;
     callStateRef.current = 'requesting-media';
 

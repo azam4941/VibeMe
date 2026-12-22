@@ -20,6 +20,10 @@ import {
 } from '../common/dating.constants';
 import { LOCKED_NAME } from '../common/subscription.constants';
 import { blurPhoto } from '../common/photo-blur';
+import { roundCoord } from '../common/geo';
+
+/** Shortest gap between two accepted location updates from the same person. */
+const LOCATION_MIN_INTERVAL_MS = 5 * 60 * 1000;
 
 const sha256 = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
 
@@ -130,6 +134,26 @@ export class UsersService {
 
   async updateLastActive(id: string): Promise<void> {
     await this.users.patch(id, { lastActiveAt: new Date() });
+  }
+
+  // ───── Location (approximate, only used to put nearby people first) ─────
+
+  /**
+   * Saves the phone's approximate position, rounded to about 1 km. An update that follows another one within
+   * LOCATION_MIN_INTERVAL_MS is ignored (returns false): it makes probing someone's position by faking many locations slow.
+   */
+  async setLocation(id: string, latitude: number, longitude: number): Promise<boolean> {
+    const user = await this.findById(id);
+    const last = user.geoUpdatedAt ? new Date(user.geoUpdatedAt).getTime() : 0;
+    if (Date.now() - last < LOCATION_MIN_INTERVAL_MS) return false;
+    await this.users.patch(id, { geoLat: roundCoord(latitude), geoLng: roundCoord(longitude), geoUpdatedAt: new Date() });
+    return true;
+  }
+
+  /** Forgets the stored position, so the person is treated as "location unknown" (and sees profiles in the old order). */
+  async clearLocation(id: string): Promise<void> {
+    await this.findById(id);
+    await this.users.patch(id, { geoLat: null, geoLng: null, geoUpdatedAt: null });
   }
 
   // ───── Photos ─────
@@ -363,7 +387,8 @@ export class UsersService {
       const byUser = new Map(docs.map((d) => [d.userId, d.data]));
       for (const u of users) if (byUser.has(u._id)) u.idPhotoUrl = byUser.get(u._id);
     }
-    return users;
+    // Admins review accounts, they do not need anyone's position.
+    return users.map(({ geoLat, geoLng, geoUpdatedAt, ...rest }) => rest as UserDoc);
   }
 
   async getStats(): Promise<any> {

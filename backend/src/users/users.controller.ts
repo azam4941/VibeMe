@@ -1,7 +1,7 @@
 import { Controller, Get, Put, Post, Delete, Body, Param, Req, UseGuards } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { JwtAuthGuard } from '../common/jwt-auth.guard';
-import { UpdateProfileDto, BlockUserDto } from '../common/dto';
+import { UpdateProfileDto, BlockUserDto, UpdateLocationDto } from '../common/dto';
 import { hasFullAccess } from '../common/subscription.constants';
 
 @Controller('users')
@@ -20,6 +20,26 @@ export class UsersController {
   @Put('me')
   async updateMyProfile(@Req() req, @Body() dto: UpdateProfileDto) {
     return this.usersService.updateProfile(req.user.userId, dto as any);
+  }
+
+  /**
+   * PUT /api/users/me/location
+   * The phone's approximate position, used only to show nearby people first. Stored rounded (about 1 km) and never
+   * returned: `updated: false` means the update was ignored because the previous one was very recent.
+   */
+  @UseGuards(JwtAuthGuard)
+  @Put('me/location')
+  async updateMyLocation(@Req() req, @Body() dto: UpdateLocationDto) {
+    const saved = await this.usersService.setLocation(req.user.userId, dto.latitude, dto.longitude);
+    return { success: true, updated: saved };
+  }
+
+  /** DELETE /api/users/me/location - stop using my location (the stored position is erased). */
+  @UseGuards(JwtAuthGuard)
+  @Delete('me/location')
+  async clearMyLocation(@Req() req) {
+    await this.usersService.clearLocation(req.user.userId);
+    return { success: true };
   }
 
   @UseGuards(JwtAuthGuard)

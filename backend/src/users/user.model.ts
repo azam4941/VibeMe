@@ -26,6 +26,13 @@ export interface User {
   interests: string[];
   /** City / area shown on the profile card. */
   location: string;
+  /**
+   * Approximate position shared by the person's phone (rounded to about 1 km on the server). Used ONLY to put nearby
+   * people first in Discover. Never sent to other users: they get a coarse "Within 10 km" label (see common/geo.ts).
+   */
+  geoLat?: number | null;
+  geoLng?: number | null;
+  geoUpdatedAt?: Date | null;
 
   // ───── Photos ─────
   /** Primary photo (always equal to the first gallery photo). Stored on the user document for fast cards. */

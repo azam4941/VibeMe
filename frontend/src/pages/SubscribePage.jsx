@@ -6,6 +6,7 @@ import api from '../services/api';
 import {
   needsSubscription, hasFullAccess, formatINR, formatDate, pricePerWeek, savingsPercent, loadRazorpay,
 } from '../utils/subscription';
+import { CALLS_ENABLED } from '../config/features';
 import './SubscribePage.css';
 
 const BENEFITS = [
@@ -13,7 +14,8 @@ const BENEFITS = [
   { icon: <Flame size={16} />, text: 'Like or pass on anyone, unlimited' },
   { icon: <Heart size={16} />, text: 'Match with people who like you back' },
   { icon: <MessageCircle size={16} />, text: 'Chat with all your matches' },
-  { icon: <Video size={16} />, text: 'Voice and video calls' },
+  // Only advertise calls while they exist (config/features.js).
+  ...(CALLS_ENABLED ? [{ icon: <Video size={16} />, text: 'Voice and video calls' }] : []),
 ];
 
 const BADGES = { monthly: 'Most popular', yearly: 'Best value' };

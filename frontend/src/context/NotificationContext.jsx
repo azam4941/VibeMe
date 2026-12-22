@@ -5,6 +5,7 @@ import socketService from '../services/socket';
 import api from '../services/api';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { Capacitor } from '@capacitor/core';
+import { CALLS_ENABLED } from '../config/features';
 
 const NotificationContext = createContext();
 
@@ -373,15 +374,20 @@ export const NotificationProvider = ({ children }) => {
     socketService.onMessageNotification(handleMessageNotification);
     socketService.onMessagesRead(handleMessagesRead);
     socketService._on('new-notification', handleNewNotification);
-    socketService._on('incoming-call', handleIncomingCallNotify);
-    socketService._on('call-unavailable', handleCallUnavailable);
+    // Calls are switched off (config/features.js): no "someone is calling" toast with nothing to answer.
+    if (CALLS_ENABLED) {
+      socketService._on('incoming-call', handleIncomingCallNotify);
+      socketService._on('call-unavailable', handleCallUnavailable);
+    }
 
     return () => {
       socketService._off('message-notification', handleMessageNotification);
       socketService._off('messages-read', handleMessagesRead);
       socketService._off('new-notification', handleNewNotification);
-      socketService._off('incoming-call', handleIncomingCallNotify);
-      socketService._off('call-unavailable', handleCallUnavailable);
+      if (CALLS_ENABLED) {
+        socketService._off('incoming-call', handleIncomingCallNotify);
+        socketService._off('call-unavailable', handleCallUnavailable);
+      }
     };
   }, [isAuthenticated, user?._id, activeRoomId, addToast, fetchUnreadCounts]);
 

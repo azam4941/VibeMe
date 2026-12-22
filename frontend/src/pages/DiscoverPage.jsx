@@ -1,12 +1,16 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
-import { Bell, SlidersHorizontal, X, Heart, RefreshCw, MessageCircle, Lock } from 'lucide-react';
+import { Bell, SlidersHorizontal, X, Heart, RefreshCw, MessageCircle, Lock, MapPin } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useAlert } from '../context/AlertContext';
 import SwipeCard from '../components/SwipeCard';
 import SubscribeBanner from '../components/SubscribeBanner';
 import api from '../services/api';
+import {
+  getApproxPosition, locationPermission, isLocationOptedOut, setLocationOptOut,
+  isLocationPromptDismissed, dismissLocationPrompt,
+} from '../services/location';
 import { GOAL_OPTIONS, MIN_AGE, MAX_AGE, getInitials } from '../utils/profile';
 import { hasFullAccess } from '../utils/subscription';
 import './DiscoverDeck.css';
@@ -15,7 +19,7 @@ const DEFAULT_FILTERS = { minAge: MIN_AGE, maxAge: MAX_AGE, city: '', lookingFor
 
 const DiscoverPage = () => {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const { showAlert } = useAlert();
 
   const [deck, setDeck] = useState([]);
@@ -27,10 +31,19 @@ const DiscoverPage = () => {
   const [showFilters, setShowFilters] = useState(false);
   const [match, setMatch] = useState(null);
   const [exitDir, setExitDir] = useState(0);
+  const [canAskLocation, setCanAskLocation] = useState(false); // the phone can still show its location permission prompt
+  const [nearby, setNearby] = useState(true); // the server sorted this deck nearest-first (it knows where we are)
+  const [locating, setLocating] = useState(false);
 
   const seenRef = useRef(new Set()); // ids already put in the deck this session
   const fetchingRef = useRef(false);
   const requestSeq = useRef(0);
+  const filtersRef = useRef(DEFAULT_FILTERS);
+  const nearbyRef = useRef(false);
+  const refreshUserRef = useRef(refreshUser);
+  const userId = user?._id;
+
+  useEffect(() => { refreshUserRef.current = refreshUser; });
 
   const fetchDeck = useCallback(async (activeFilters, { reset = false } = {}) => {
     if (fetchingRef.current && !reset) return;
@@ -41,6 +54,8 @@ const DiscoverPage = () => {
     try {
       const data = await api.discover({ ...activeFilters, limit: 15 });
       if (seq !== requestSeq.current) return; // a newer request superseded this one
+      nearbyRef.current = !!data.nearby;
+      setNearby(!!data.nearby);
       const fresh = (data.users || []).filter((u) => !seenRef.current.has(u._id));
       fresh.forEach((u) => seenRef.current.add(u._id));
       setDeck((prev) => (reset ? fresh : [...prev, ...fresh]));
@@ -57,11 +72,76 @@ const DiscoverPage = () => {
 
   // (Re)load the deck whenever the filters change.
   useEffect(() => {
+    filtersRef.current = filters;
     seenRef.current = new Set();
     setDeck([]);
     setExhausted(false);
     fetchDeck(filters, { reset: true });
   }, [filters, fetchDeck]);
+
+  // Start over with the current filters, e.g. after the server learned where we are and can sort by distance.
+  const reloadDeck = useCallback(() => {
+    seenRef.current = new Set();
+    setDeck([]);
+    setExhausted(false);
+    fetchDeck(filtersRef.current, { reset: true });
+  }, [fetchDeck]);
+
+  // Nearby people come first once the server knows roughly where we are.
+  // - Permission already granted (and not switched off in Profile): quietly send a fresh position.
+  // - Not asked yet: remember that, so the banner below can offer it.
+  useEffect(() => {
+    if (!userId) return undefined;
+    let cancelled = false;
+    (async () => {
+      const permission = await locationPermission();
+      if (cancelled) return;
+      if (permission === 'prompt' && !isLocationOptedOut(userId) && !isLocationPromptDismissed(userId)) {
+        setCanAskLocation(true);
+        return;
+      }
+      if (permission !== 'granted' || isLocationOptedOut(userId)) return;
+      const pos = await getApproxPosition({ ask: false });
+      if (!pos || cancelled) return;
+      try {
+        const res = await api.updateLocation(pos.latitude, pos.longitude);
+        if (res?.updated) {
+          refreshUserRef.current(); // so Profile shows that the location is on
+          // The first deck may have been sorted without a position: load it again now that we have one.
+          if (!cancelled && !nearbyRef.current) reloadDeck();
+        }
+      } catch { /* not being able to share a position never blocks Discover */ }
+    })();
+    return () => { cancelled = true; };
+  }, [userId, reloadDeck]);
+
+  const allowLocation = async () => {
+    if (locating) return;
+    setLocating(true);
+    try {
+      const pos = await getApproxPosition({ ask: true });
+      if (!pos) {
+        // Denied, or no fix yet. Stop asking if the phone will not show the prompt again.
+        if ((await locationPermission()) !== 'prompt') setCanAskLocation(false);
+        showAlert('Could not get your location. You can turn it on later from your phone settings.', 'error');
+        return;
+      }
+      setLocationOptOut(userId, false);
+      await api.updateLocation(pos.latitude, pos.longitude);
+      setCanAskLocation(false);
+      refreshUser(); // so Profile shows that the location is on
+      reloadDeck();
+    } catch (err) {
+      showAlert(err.message || 'Could not save your location. Please try again.', 'error');
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  const notNowLocation = () => {
+    dismissLocationPrompt(userId);
+    setCanAskLocation(false);
+  };
 
   // Top the deck up when it runs low.
   useEffect(() => {
@@ -115,6 +195,22 @@ const DiscoverPage = () => {
           title="Subscribe to see who they are"
           text="Profiles stay blurred, and liking and passing are locked, until you subscribe."
         />
+      )}
+
+      {canAskLocation && !nearby && (
+        <div className="lock-banner" role="status">
+          <div className="lock-banner-icon"><MapPin size={18} /></div>
+          <div className="lock-banner-text">
+            <b>See people near you first</b>
+            <span>Uses your approximate location. Others only see a rough distance, never where you are.</span>
+          </div>
+          <div className="deck-location-actions">
+            <button className="btn btn-primary btn-sm" onClick={allowLocation} disabled={locating}>
+              {locating ? 'Finding…' : 'Allow'}
+            </button>
+            <button className="btn btn-secondary btn-sm" onClick={notNowLocation} disabled={locating}>Not now</button>
+          </div>
+        </div>
       )}
 
       <div className="deck-stage">

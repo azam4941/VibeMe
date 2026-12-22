@@ -22,6 +22,7 @@ import { hasFullAccess } from './utils/subscription';
 import AdminPage from './pages/AdminPage';
 import VideoCallPage from './pages/VideoCallPage';
 import { Phone, PhoneOff, Video } from 'lucide-react';
+import { CALLS_ENABLED } from './config/features';
 import './App.css';
 
 /* Removes the opening splash (index.html) once the sign-in check is done and the first screen can show. */
@@ -84,7 +85,7 @@ function AdminRoute({ children }) {
 function IncomingCallOverlay() {
   const { incomingCall, acceptIncoming, rejectIncoming } = useCall();
 
-  if (!incomingCall) return null;
+  if (!CALLS_ENABLED || !incomingCall) return null;
 
   const callerInitials = incomingCall?.callerName
     ? incomingCall.callerName.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2)
@@ -137,7 +138,13 @@ function AppRoutes() {
           <Route path="user/:userId" element={<UserDetailPage />} />
           <Route path="admin" element={<AdminRoute><AdminPage /></AdminRoute>} />
         </Route>
-        <Route path="/video-call" element={<ProtectedRoute><SubscriptionGate><VideoCallPage /></SubscriptionGate></ProtectedRoute>} />
+        {/* Calls are switched off (config/features.js): an old bookmark or link to the call page goes back to the chats. */}
+        <Route
+          path="/video-call"
+          element={CALLS_ENABLED
+            ? <ProtectedRoute><SubscriptionGate><VideoCallPage /></SubscriptionGate></ProtectedRoute>
+            : <Navigate to="/chat" replace />}
+        />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
 

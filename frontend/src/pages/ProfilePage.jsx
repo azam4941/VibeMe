@@ -5,6 +5,8 @@ import {
   User, Shield, Eye, LogOut, ChevronRight, CheckCircle, MapPin, PauseCircle, Trash2, Play, Crown,
 } from 'lucide-react';
 import api from '../services/api';
+import { locationSupported, getApproxPosition, setLocationOptOut } from '../services/location';
+import { useAlert } from '../context/AlertContext';
 import AccountSettingsModal from '../components/AccountSettingsModal';
 import { calculateAge, goalLabel, getInitials } from '../utils/profile';
 import { BUILD_ID } from '../services/liveUpdate';
@@ -16,6 +18,8 @@ const ProfilePage = () => {
   const { user, logout, refreshUser } = useAuth();
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [accountLoading, setAccountLoading] = useState(false);
+  const [locationBusy, setLocationBusy] = useState(false);
+  const { showAlert } = useAlert();
 
   const age = calculateAge(user?.dateOfBirth);
   const photos = user?.photos?.length ? user.photos : (user?.profilePhoto ? [user.profilePhoto] : []);
@@ -66,6 +70,32 @@ const ProfilePage = () => {
 
   const isPaused = user?.accountStatus === 'paused';
 
+  // Approximate location is optional: it only puts people nearby first in Discover. Turning it off erases the saved position.
+  const sharingLocation = !!user?.geoUpdatedAt;
+  const toggleLocation = async () => {
+    if (locationBusy) return;
+    setLocationBusy(true);
+    try {
+      if (sharingLocation) {
+        await api.clearLocation();
+        setLocationOptOut(user._id, true); // Discover must not quietly share it again
+      } else {
+        const pos = await getApproxPosition({ ask: true });
+        if (!pos) {
+          showAlert('Could not get your location. You can allow it in your phone settings.', 'error');
+          return;
+        }
+        setLocationOptOut(user._id, false);
+        await api.updateLocation(pos.latitude, pos.longitude);
+      }
+      await refreshUser();
+    } catch (err) {
+      showAlert(err.message || 'Could not update your location setting. Please try again.', 'error');
+    } finally {
+      setLocationBusy(false);
+    }
+  };
+
   const verifySub = user?.isVerified
     ? 'Your profile is verified'
     : user?.verificationStatus === 'pending' ? 'Verification pending' : 'Not verified yet';
@@ -89,6 +119,16 @@ const ProfilePage = () => {
     { icon: <User size={18} />, iconBg: 'rgba(var(--primary-rgb),0.15)', iconColor: 'var(--purple-light)', title: 'Edit Profile', sub: 'Photos, bio, interests, preferences', route: '/setup' },
     { icon: <Eye size={18} />, iconBg: 'rgba(0,230,164,0.15)', iconColor: '#00E6A4', title: 'Preview Profile', sub: 'See how others see you', route: `/user/${user?._id}` },
     { icon: <Shield size={18} />, iconBg: 'rgba(var(--primary-rgb),0.15)', iconColor: 'var(--pink)', title: 'Verification', sub: verifySub },
+    ...(locationSupported() ? [{
+      icon: <MapPin size={18} />, iconBg: 'rgba(0,230,164,0.15)', iconColor: '#00E6A4',
+      title: sharingLocation ? 'Stop using my location' : 'Use my location',
+      sub: locationBusy
+        ? 'One moment…'
+        : sharingLocation
+          ? 'People near you come first. Tap to turn off and erase it'
+          : 'Show people near you first. Only a rough distance is shared',
+      action: toggleLocation,
+    }] : []),
   ];
 
   return (
@@ -173,7 +213,7 @@ const ProfilePage = () => {
       <div className="mp-body">
         <div className="mp-menu card">
           {menuItems.map((item) => (
-            <div key={item.title} className="mp-menu-item" onClick={() => item.route && navigate(item.route)}>
+            <div key={item.title} className="mp-menu-item" onClick={() => (item.action ? item.action() : item.route && navigate(item.route))}>
               <div className="mmi-icon" style={{ background: item.iconBg, color: item.iconColor }}>{item.icon}</div>
               <div className="mmi-text">
                 <div className="mmi-title">{item.title}</div>

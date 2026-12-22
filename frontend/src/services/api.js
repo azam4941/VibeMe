@@ -337,6 +337,18 @@ class ApiService {
   deleteAccount() {
     return this.request('/users/me', { method: 'DELETE' });
   }
+
+  // Approximate position, used only to sort Discover nearest-first. The server rounds it (about 1 km).
+  updateLocation(latitude, longitude) {
+    return this.request('/users/me/location', {
+      method: 'PUT',
+      body: JSON.stringify({ latitude, longitude }),
+    });
+  }
+
+  clearLocation() {
+    return this.request('/users/me/location', { method: 'DELETE' });
+  }
 }
 
 export const api = new ApiService();

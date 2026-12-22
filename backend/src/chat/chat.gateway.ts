@@ -15,6 +15,7 @@ import { JwtService } from '@nestjs/jwt';
 import { UsersService } from '../users/users.service';
 import { hasFullAccess } from '../common/subscription.constants';
 import { SUBSCRIPTION_REQUIRED } from '../common/subscription.guard';
+import { callsEnabled } from '../common/feature-flags';
 
 @WebSocketGateway({
   cors: {
@@ -65,7 +66,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     try {
       const user = await this.usersService.findById(authedId);
       if (!hasFullAccess(user)) {
-        return { code: SUBSCRIPTION_REQUIRED, error: 'Subscribe to send messages and make calls.' };
+        return { code: SUBSCRIPTION_REQUIRED, error: 'Subscribe to send messages.' };
       }
     } catch {
       return { code: 'UNAUTHENTICATED', error: 'Please sign in again to continue.' };
@@ -256,6 +257,13 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   ) {
     if (!data?.to || !data?.from || !data?.offer) {
       console.log('📞 call-user: missing data fields', { to: !!data?.to, from: !!data?.from, offer: !!data?.offer });
+      return;
+    }
+
+    // Calls are switched off (see common/feature-flags.ts): refuse before anything is forwarded or notified, so older
+    // app versions that still show the call buttons cannot ring anyone.
+    if (!callsEnabled()) {
+      client.emit('call-unavailable', { to: data.to, code: 'CALLS_DISABLED', error: 'Voice and video calls are not available right now.' });
       return;
     }
 

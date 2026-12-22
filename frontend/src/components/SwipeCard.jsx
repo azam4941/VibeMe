@@ -85,8 +85,10 @@ const SwipeCard = ({ user, index, totalCards, onSwipe, onClick }) => {
             <span className="deck-name">{user.name}{user.age ? `, ${user.age}` : ''}</span>
             {user.isVerified && <BadgeCheck size={20} className="deck-verified" />}
           </div>
-          {user.location && (
-            <div className="deck-meta"><MapPin size={13} /> {user.location}</div>
+          {(user.location || user.distanceLabel) && (
+            <div className="deck-meta">
+              <MapPin size={13} /> {[user.location, user.distanceLabel].filter(Boolean).join(' · ')}
+            </div>
           )}
           {user.lookingFor && <div className="deck-goal">{goalLabel(user.lookingFor)}</div>}
           {user.bio && (
