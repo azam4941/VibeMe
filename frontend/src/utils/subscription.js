@@ -22,6 +22,19 @@ export function hasFullAccess(user) {
   return !needsSubscription(user) || hasActiveSubscription(user);
 }
 
+/**
+ * Which welcome screen a brand-new account gets, using the same rule as the paywall above:
+ *   'queen' – free to use, no subscription needed (women)
+ *   'subscribe' – has to subscribe to see every detail (everyone else who is subject to the paywall: men and
+ *                 non-binary people get the same gender-neutral wording)
+ *   null    – exempt accounts (admins who are not women) get no welcome screen
+ */
+export function welcomeKind(user) {
+  if (!user) return null;
+  if (FREE_GENDERS.includes(user.gender)) return 'queen';
+  return needsSubscription(user) ? 'subscribe' : null;
+}
+
 export const formatINR = (amount) => `₹${Number(amount).toLocaleString('en-IN')}`;
 
 export function formatDate(value) {

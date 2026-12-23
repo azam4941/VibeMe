@@ -1,0 +1,279 @@
+/* WelcomeCelebration.css — the one-time welcome after sign-up: a shining crown for women ("queen"), a subscribe prompt for everyone else ("subscribe") */
+
+.wc-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(24px + var(--safe-top, 0px)) 20px calc(24px + var(--safe-bottom, 0px));
+  animation: wcFadeIn 0.35s ease-out both;
+}
+/* The queen's light is far bigger than the screen, so that overlay clips instead of scrolling (see the short-screen rules below). */
+.wc-queen { background: #14040F; overflow: hidden; }
+.wc-subscribe { background: var(--bg-gradient); overflow-y: auto; }
+
+.wc-content {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 400px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: auto;
+}
+
+/* ====== The crown and the light around it ====== */
+.wc-stage {
+  position: relative;
+  width: min(44vw, 180px);
+  aspect-ratio: 6 / 5;
+  margin-bottom: 30px;
+}
+
+.wc-crown {
+  position: absolute;
+  inset: 0;
+}
+.wc-crown-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
+.wc-queen .wc-crown {
+  filter: drop-shadow(0 0 10px rgba(255, 233, 150, 0.95)) drop-shadow(0 0 34px rgba(255, 182, 72, 0.85));
+  animation:
+    wcCrownIn 1.1s cubic-bezier(0.2, 1.4, 0.4, 1) 0.15s both,
+    wcFloat 3.2s ease-in-out 1.25s infinite;
+}
+
+/* A streak of light sweeps over the gold every few seconds. */
+.wc-streak { animation: wcStreak 3.6s ease-in-out 1.2s infinite; }
+
+/* Light that fills the screen: a big radial glow, slowly turning rays, and a halo right behind the crown.
+   All three are centred on the crown (left/top 50% of the stage). */
+.wc-floodlight,
+.wc-rays {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 160vmax;
+  height: 160vmax;
+  margin: -80vmax 0 0 -80vmax;
+  pointer-events: none;
+}
+.wc-floodlight {
+  /* "screen" adds light to the dark page instead of tinting it, so it reads as glowing gold rather than muddy brown. */
+  mix-blend-mode: screen;
+  background: radial-gradient(circle closest-side,
+    rgba(255, 248, 214, 1) 0%,
+    rgba(255, 224, 130, 0.95) 8%,
+    rgba(255, 190, 100, 0.72) 22%,
+    rgba(255, 140, 120, 0.5) 42%,
+    rgba(240, 90, 130, 0.28) 62%,
+    rgba(226, 61, 109, 0) 100%);
+  animation:
+    wcFloodIn 1.5s ease-out 0.2s both,
+    wcBreathe 3.6s ease-in-out 1.7s infinite;
+}
+/* Thin rays with soft edges (each is a narrow wedge that fades in and out). */
+.wc-rays {
+  mix-blend-mode: screen;
+  background: repeating-conic-gradient(from 0deg,
+    rgba(255, 238, 176, 0) 0deg,
+    rgba(255, 238, 176, 0.3) 2.5deg,
+    rgba(255, 238, 176, 0) 5deg,
+    rgba(255, 238, 176, 0) 10deg);
+  -webkit-mask-image: radial-gradient(circle closest-side, #000 0%, rgba(0, 0, 0, 0.75) 45%, transparent 100%);
+  mask-image: radial-gradient(circle closest-side, #000 0%, rgba(0, 0, 0, 0.75) 45%, transparent 100%);
+  animation:
+    wcRaysIn 1.6s ease-out 0.25s both,
+    wcSpin 70s linear 1.85s infinite;
+  will-change: transform;
+}
+.wc-halo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 150%;
+  height: 190%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, rgba(255, 246, 200, 0.95) 0%, rgba(255, 214, 110, 0.55) 45%, rgba(255, 214, 110, 0) 100%);
+  pointer-events: none;
+  animation: wcHalo 2.6s ease-in-out infinite;
+}
+
+/* One soft flash of light over the whole screen as the crown pops in. */
+.wc-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 38%, #FFF8D6 0%, #FFE08A 40%, #FFC25A 100%);
+  opacity: 0;
+  animation: wcFlash 1.9s ease-out 0.3s both;
+}
+
+.wc-spark {
+  position: absolute;
+  background: #FFF6D0;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  transform: translate(-50%, -50%) scale(0);
+  opacity: 0;
+  pointer-events: none;
+  animation: wcTwinkle 2.4s ease-in-out infinite;
+}
+
+/* ====== Subscribe: a quiet, dimmed crown with a lock ====== */
+.wc-subscribe .wc-crown {
+  opacity: 0.85;
+  filter: saturate(0.75) drop-shadow(0 6px 18px rgba(0, 0, 0, 0.45));
+  animation: wcCrownSoft 0.7s ease-out both;
+}
+.wc-lock {
+  position: absolute;
+  right: -6px;
+  bottom: -10px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--amber);
+  background: var(--navy3);
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+
+/* ====== Text card ====== */
+.wc-card {
+  width: 100%;
+  padding: 22px 20px 20px;
+  border-radius: 22px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.wc-queen .wc-card {
+  background: rgba(24, 6, 20, 0.64);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 214, 102, 0.34);
+  box-shadow: 0 12px 44px rgba(0, 0, 0, 0.4);
+  animation: wcRise 0.8s ease-out 0.9s both;
+}
+.wc-subscribe .wc-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+  animation: wcRise 0.6s ease-out 0.2s both;
+}
+
+.wc-eyebrow { font-size: var(--fs-sm); color: var(--text3); overflow-wrap: anywhere; } /* names can be up to 50 characters */
+.wc-queen .wc-eyebrow { color: #FFE6A3; }
+
+.wc-title {
+  font-size: 30px;
+  line-height: 1.15;
+  font-weight: 700;
+  color: var(--text1);
+}
+.wc-queen .wc-title {
+  background: linear-gradient(180deg, #FFF8D6 0%, #FFD84F 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: #FFD84F;
+}
+
+.wc-text {
+  font-size: var(--fs-md);
+  line-height: 1.5;
+  color: var(--text2);
+  margin-bottom: 6px;
+}
+
+.wc-btn-gold {
+  background: linear-gradient(135deg, #FFE58A 0%, #F5A623 100%);
+  color: #3B1A00;
+  font-weight: 700;
+  box-shadow: 0 8px 26px rgba(245, 166, 35, 0.45);
+}
+.wc-btn-gold:hover { filter: brightness(1.06); }
+.wc-btn-later { margin-top: 2px; }
+
+/* ====== Motion ====== */
+@keyframes wcFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes wcCrownIn {
+  0% { opacity: 0; transform: scale(0.2) rotate(-10deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+@keyframes wcCrownSoft {
+  0% { opacity: 0; transform: translateY(10px); }
+  100% { opacity: 0.85; transform: translateY(0); }
+}
+@keyframes wcFloat {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-6px) scale(1.04); }
+}
+@keyframes wcStreak {
+  0% { transform: translateX(0) skewX(-18deg); }
+  45%, 100% { transform: translateX(190px) skewX(-18deg); }
+}
+@keyframes wcFloodIn {
+  0% { opacity: 0; transform: scale(0.15); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes wcBreathe {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.8; transform: scale(1.07); }
+}
+@keyframes wcRaysIn {
+  0% { opacity: 0; transform: scale(0.2) rotate(0deg); }
+  100% { opacity: 1; transform: scale(1) rotate(25deg); }
+}
+@keyframes wcSpin {
+  from { transform: rotate(25deg); }
+  to { transform: rotate(385deg); }
+}
+@keyframes wcHalo {
+  0%, 100% { opacity: 0.75; }
+  50% { opacity: 1; }
+}
+@keyframes wcFlash {
+  0% { opacity: 0; }
+  18% { opacity: 0.85; }
+  100% { opacity: 0; }
+}
+@keyframes wcTwinkle {
+  0%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(0); }
+  50% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+@keyframes wcRise {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Short screens (small phones, landscape): shrink the crown so the buttons stay on screen. */
+@media (max-height: 640px) {
+  .wc-stage { width: min(34vw, 130px); margin-bottom: 20px; }
+  .wc-title { font-size: 26px; }
+}
+@media (max-height: 520px) {
+  .wc-stage { width: 84px; margin-bottom: 12px; }
+  .wc-card { padding: 14px 16px 14px; gap: 8px; }
+  .wc-eyebrow { display: none; }
+  .wc-title { font-size: 22px; }
+  .wc-text { font-size: var(--fs-sm); line-height: 1.4; margin-bottom: 2px; }
+  .wc-card .btn-lg { padding: 11px 20px; }
+}
+
+/* People who ask their device for less motion get the same picture, standing still. */
+@media (prefers-reduced-motion: reduce) {
+  .wc-overlay, .wc-queen .wc-crown, .wc-subscribe .wc-crown, .wc-card,
+  .wc-floodlight, .wc-rays, .wc-halo, .wc-streak { animation: none !important; }
+  .wc-rays { transform: rotate(25deg); }
+  .wc-flash, .wc-spark { display: none; }
+}

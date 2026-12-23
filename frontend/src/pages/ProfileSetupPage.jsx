@@ -4,6 +4,8 @@ import { useAuth } from '../context/AuthContext';
 import { Camera, ArrowLeft, MapPin, AlertCircle, CheckCircle, X, Plus } from 'lucide-react';
 import api from '../services/api';
 import DobInput from '../components/DobInput';
+import WelcomeCelebration from '../components/WelcomeCelebration';
+import { welcomeKind } from '../utils/subscription';
 import {
   GENDER_OPTIONS, INTERESTED_IN_OPTIONS, GOAL_OPTIONS, INTEREST_OPTIONS,
   MAX_PHOTOS, MIN_AGE, MAX_AGE, calculateAge, toDateInputValue, isProfileComplete,
@@ -39,6 +41,8 @@ const ProfileSetupPage = () => {
   const [errors, setErrors] = useState({});
   const [saveError, setSaveError] = useState('');
   const [saveSuccess, setSaveSuccess] = useState(false);
+  // 'queen' | 'subscribe' once a brand-new account has saved its profile: shows the one-time welcome screen.
+  const [welcome, setWelcome] = useState(null);
 
   const age = calculateAge(dob);
   // Gender decides who pays, so the server refuses to change it once it has been set.
@@ -151,9 +155,16 @@ const ProfileSetupPage = () => {
         photos,
         interests: selectedInterests,
       });
-      await refreshUser();
-      setSaveSuccess(true);
-      setTimeout(() => navigate('/discover'), 800);
+      const saved = await refreshUser();
+      // Signing up (the first time this profile is saved) ends with the welcome screen; later edits just go back.
+      // `refreshUser` gives nothing back when the server is unreachable, so fall back to the gender just saved.
+      const kind = isFirstTime ? welcomeKind(saved || { gender }) : null;
+      if (kind) {
+        setWelcome(kind);
+      } else {
+        setSaveSuccess(true);
+        setTimeout(() => navigate('/discover'), 800);
+      }
     } catch (err) {
       setSaveError(err.message || 'Failed to save profile. Please try again.');
     } finally {
@@ -162,6 +173,7 @@ const ProfileSetupPage = () => {
   };
 
   return (
+    <>
     <div className="setup-page">
       <div className="setup-header">
         <div className="setup-top-row">
@@ -368,6 +380,16 @@ const ProfileSetupPage = () => {
         )}
       </div>
     </div>
+
+    {welcome && (
+      <WelcomeCelebration
+        variant={welcome}
+        name={name.trim()}
+        onContinue={() => navigate('/discover', { replace: true })}
+        onSubscribe={() => navigate('/subscribe', { replace: true })}
+      />
+    )}
+    </>
   );
 };
 
