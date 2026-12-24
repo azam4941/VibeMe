@@ -148,11 +148,13 @@ export class MsGateService {
 
   /**
    * Behind a proxy (Render) the app sees the proxy's address, not the person's, and MsGate would then count everyone
-   * as one person. So the address is only passed on when it can be trusted: outside production, or when
-   * TRUST_PROXY_HOPS tells main.ts how many proxies sit in front.
+   * as one person. So the address is only passed on when TRUST_PROXY_HOPS is set (a number > 0, the same rule main.ts
+   * uses to trust the proxy, which makes req.ip the real client address). Without it - the default, and local runs -
+   * none is sent. NODE_ENV is deliberately not relied on: it is not set on the Render service.
    */
   private usableClientIp(ip?: string): string | undefined {
-    if (process.env.NODE_ENV === 'production' && !process.env.TRUST_PROXY_HOPS) return undefined;
+    const hops = Number(process.env.TRUST_PROXY_HOPS);
+    if (!Number.isInteger(hops) || hops <= 0) return undefined;
     const clean = String(ip ?? '').replace(/^::ffff:/, '');
     return isIP(clean) ? clean : undefined;
   }
