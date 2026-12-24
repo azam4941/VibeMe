@@ -1,9 +1,8 @@
-import { Injectable, BadRequestException, Logger, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { Injectable, BadRequestException, Logger, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { UsersService } from '../users/users.service';
 import { UserDoc } from '../users/user.model';
-import axios from 'axios';
-import * as twilio from 'twilio';
+import { MsGateService, toE164, toStoredPhone } from '../msgate/msgate.service';
 import * as admin from 'firebase-admin';
 import * as path from 'path';
 
@@ -43,24 +42,15 @@ if (!admin.apps.length) {
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
 
-  // In-memory OTP store (use Redis in production)
-  private otpStore = new Map<string, { otp: string; expiresAt: number; attempts: number }>();
-
-  // Rate-limit OTP sends per phone: max 5 per 10 minutes
+  // Texts actually sent per phone (timestamps only, never a code): max 5 per 10 minutes. MsGate enforces its own
+  // cooldown and per-person limits on top of this.
   private otpSendLog = new Map<string, number[]>();
 
   constructor(
     private usersService: UsersService,
     private jwtService: JwtService,
+    private msgate: MsGateService,
   ) {}
-
-  /**
-   * The fallback OTP (shown in the API response and written to the log when no SMS provider works) lets anyone log
-   * in as any phone number. It is a development aid only, so it is OFF unless ALLOW_DEV_OTP=true is set explicitly.
-   */
-  private get devOtpAllowed(): boolean {
-    return process.env.ALLOW_DEV_OTP === 'true';
-  }
 
   /**
    * Last step of every login method: bring back paused/deleted accounts, refuse suspended ones, record the
@@ -135,7 +125,16 @@ export class AuthService {
       user = await this.usersService.create({ email, name: googleName.length >= 2 ? googleName : 'New User' });
       isNewUser = true;
     }
-    return this.completeLogin(user, isNewUser);
+    const result = await this.completeLogin(user, isNewUser);
+
+    // The welcome e-mail goes out ONCE, when the account is created - never at a later login, and not when a deleted
+    // account is brought back (`isNewUser` in the result is also true then, so it is not used here). Google is the
+    // only sign-up that has an e-mail address: phone sign-ups create the account without one and get no welcome.
+    // In the background: a MsGate problem must never break or slow down sign-up.
+    if (isNewUser) {
+      this.msgate.welcome({ id: user._id.toString(), email, name: user.name !== 'New User' ? user.name : undefined });
+    }
+    return result;
   }
 
   // ───── Phone sign-in ─────
@@ -169,126 +168,36 @@ export class AuthService {
     }
   }
 
-  async sendOtp(phoneNumber: string): Promise<{ message: string; otp?: string }> {
-    // Rate-limit check
-    this.enforceOtpRateLimit(phoneNumber);
+  /**
+   * Phone sign-in, step 1: MsGate makes a code and texts it. This server never sees or stores the code.
+   * `clientIp` lets MsGate rate-limit per person as well as per phone number.
+   */
+  async sendOtp(phoneNumber: string, clientIp?: string): Promise<{ message: string }> {
+    const phone = toE164(phoneNumber);
+    this.enforceOtpRateLimit(phone);
 
-    const twilioSid = process.env.TWILIO_ACCOUNT_SID;
-    const twilioAuth = process.env.TWILIO_AUTH_TOKEN;
-    const twilioPhone = process.env.TWILIO_PHONE_NUMBER;
-    const hasTwilio = !!(twilioSid && twilioAuth && twilioPhone);
-    const fast2smsKey = process.env.FAST2SMS_API_KEY;
-    const hasFast2sms = !!(fast2smsKey && fast2smsKey !== 'your_fast2sms_api_key_here');
+    await this.msgate.sendOtp(phone, clientIp);
 
-    // No way to deliver an SMS and no explicit development override: refuse, never hand the code to the caller.
-    if (!hasTwilio && !hasFast2sms && !this.devOtpAllowed) {
-      throw new ServiceUnavailableException('Phone OTP login is not available right now. Please sign in with Google.');
-    }
+    // Count only texts that were really queued, so a MsGate outage does not lock people out.
+    const now = Date.now();
+    const sends = (this.otpSendLog.get(phone) || []).filter((t) => t > now - 600_000);
+    sends.push(now);
+    this.otpSendLog.set(phone, sends);
 
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
-
-    this.otpStore.set(phoneNumber, {
-      otp,
-      expiresAt: Date.now() + 5 * 60 * 1000, // 5 minutes
-      attempts: 0,
-    });
-
-    // Track send time for rate limiting
-    const sends = this.otpSendLog.get(phoneNumber) || [];
-    sends.push(Date.now());
-    this.otpSendLog.set(phoneNumber, sends.filter(t => t > Date.now() - 600_000));
-
-    // Send via Twilio if configured
-    if (hasTwilio) {
-      try {
-        const client = twilio(twilioSid, twilioAuth);
-        // Ensure phone number starts with country code, default to India +91 if missing
-        const formattedPhone = phoneNumber.startsWith('+') ? phoneNumber : `+91${phoneNumber}`;
-
-        await client.messages.create({
-          body: `Your VibeMe Login OTP is: ${otp}. Do not share this with anyone!`,
-          from: twilioPhone,
-          to: formattedPhone
-        });
-        console.log(`📱 Real SMS Sent to ${formattedPhone} via Twilio`);
-        return { message: 'OTP sent successfully via SMS' };
-      } catch (err) {
-        console.error('⚠️  Twilio SMS failed:', err.message);
-        if (!this.devOtpAllowed) {
-          this.otpStore.delete(phoneNumber);
-          throw new ServiceUnavailableException('Could not send the OTP SMS right now. Please try again, or sign in with Google.');
-        }
-        // Development only: hand the OTP back so a developer can still log in.
-        console.log(`📱 FALLBACK OTP for ${phoneNumber}: ${otp}`);
-        return {
-          message: 'SMS unavailable (Twilio error). OTP shown for testing.',
-          otp,
-        };
-      }
-    }
-
-    // Send via Fast2SMS if API key is present
-    if (hasFast2sms) {
-      try {
-        await axios.post('https://www.fast2sms.com/dev/bulkV2', null, {
-          headers: {
-            authorization: fast2smsKey,
-          },
-          params: {
-            variables_values: otp,
-            route: 'otp',
-            numbers: phoneNumber,
-          }
-        });
-        console.log(`📱 Real SMS Sent to ${phoneNumber} via Fast2SMS`);
-        return { message: 'OTP sent successfully via SMS' };
-      } catch (err) {
-        console.error('Failed to send SMS via Fast2SMS:', err.response?.data || err.message);
-        this.otpStore.delete(phoneNumber);
-        throw new BadRequestException('Fast2SMS Error: You need to approve an OTP Template in your Fast2SMS Dashboard first.');
-      }
-    }
-
-    // Development only (ALLOW_DEV_OTP=true and no SMS provider): log the OTP and return it.
-    console.log(`📱 DEVELOPMENT OTP for ${phoneNumber}: ${otp}`);
-    return {
-      message: 'OTP logged to console (development mode)',
-      otp,
-    };
+    return { message: 'OTP sent successfully via SMS' };
   }
 
+  /** Phone sign-in, step 2: MsGate checks the code. We log the person in as the number MsGate verified. */
   async verifyOtp(phoneNumber: string, otp: string): Promise<{ token: string; user: any; isNewUser: boolean }> {
-    const stored = this.otpStore.get(phoneNumber);
-
-    if (!stored) {
-      throw new UnauthorizedException('No OTP requested for this number. Send OTP first.');
-    }
-
-    // Max 5 wrong attempts, then invalidate
-    if (stored.attempts >= 5) {
-      this.otpStore.delete(phoneNumber);
-      throw new UnauthorizedException('Too many wrong attempts. Request a new OTP.');
-    }
-
-    if (Date.now() > stored.expiresAt) {
-      this.otpStore.delete(phoneNumber);
-      throw new UnauthorizedException('OTP expired. Request a new one.');
-    }
-
-    if (stored.otp !== otp) {
-      stored.attempts++;
-      throw new UnauthorizedException(`Invalid OTP. ${5 - stored.attempts} attempts remaining.`);
-    }
-
-    // OTP valid — clean up
-    this.otpStore.delete(phoneNumber);
+    const verifiedPhone = await this.msgate.verifyOtp(toE164(phoneNumber), otp);
+    const storedPhone = toStoredPhone(verifiedPhone);
 
     // Find or create user
-    let user = await this.usersService.findByPhone(phoneNumber);
+    let user = await this.usersService.findByPhone(storedPhone);
     let isNewUser = false;
 
     if (!user) {
-      user = await this.usersService.create({ phoneNumber, name: 'New User' });
+      user = await this.usersService.create({ phoneNumber: storedPhone, name: 'New User' });
       isNewUser = true;
     }
     return this.completeLogin(user, isNewUser);

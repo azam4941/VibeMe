@@ -1,4 +1,4 @@
-import { Controller, Post, Body } from '@nestjs/common';
+import { Controller, Post, Body, Ip } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { SendOtpDto, VerifyOtpDto, VerifyFirebaseDto, VerifyGoogleDto } from '../common/dto';
@@ -9,8 +9,8 @@ export class AuthController {
 
   @Post('send-otp')
   // @Throttle({ default: { ttl: 60000, limit: 3 } })
-  async sendOtp(@Body() dto: SendOtpDto) {
-    return this.authService.sendOtp(dto.phoneNumber);
+  async sendOtp(@Body() dto: SendOtpDto, @Ip() ip: string) {
+    return this.authService.sendOtp(dto.phoneNumber, ip);
   }
 
   @Post('verify-otp')

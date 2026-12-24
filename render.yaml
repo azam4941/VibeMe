@@ -22,8 +22,15 @@ services:
       # Secret you choose when creating the webhook in the Razorpay dashboard (not the API key secret).
       - key: RAZORPAY_WEBHOOK_SECRET
         sync: false
-      # Do NOT set ALLOW_DEV_OTP here: it makes /auth/send-otp return the login code in the response.
-      # Phone-OTP login in production needs TWILIO_* or FAST2SMS_API_KEY; Google sign-in works without them.
+      # Phone-OTP login and the sign-up welcome e-mail go through MsGate, which makes, texts and checks the code
+      # (this API never generates one). Without MSGATE_KEY phone login answers 503; Google sign-in works anyway.
+      # Enter these in the Render dashboard. A key from the MsGate on the PC does NOT work on a deployed MsGate.
+      - key: MSGATE_URL
+        sync: false
+      - key: MSGATE_KEY
+        sync: false
+      - key: APP_NAME
+        value: Vibloom
 
   - type: web
     name: vibeme-frontend

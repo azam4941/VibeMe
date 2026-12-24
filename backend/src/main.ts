@@ -1,3 +1,4 @@
+import './load-env'; // must stay first: fills process.env from backend/.env before any module reads it
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { ValidationPipe } from '@nestjs/common';
@@ -10,6 +11,12 @@ async function bootstrap() {
 
   // Profile updates can carry up to 6 resized photos as data URLs; Express' 100kb default is too small.
   app.useBodyParser('json', { limit: '5mb' });
+
+  // Behind a reverse proxy (Render) req.ip is the proxy's address, not the person's. Set TRUST_PROXY_HOPS to the number
+  // of proxies in front of the app (verify it on the live service) and req.ip becomes the real client address. Unset
+  // (the default) changes nothing. Never use "true": a client could then forge its own address.
+  const proxyHops = Number(process.env.TRUST_PROXY_HOPS);
+  if (Number.isInteger(proxyHops) && proxyHops > 0) app.set('trust proxy', proxyHops);
 
   // Security: HTTP headers
   app.use(helmet());
