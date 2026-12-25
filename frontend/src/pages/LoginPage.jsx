@@ -22,6 +22,10 @@ const GoogleLogo = () => (
 const PETAL_PATH = 'M0 0 C-46 -38 -64 -108 -32 -148 C-14 -170 14 -170 32 -148 C64 -108 46 -38 0 0 Z';
 const HEART_PATH = 'M256 420 C120 330 90 250 90 195 C90 140 132 105 180 105 C214 105 242 124 256 152 C270 124 298 105 332 105 C380 105 422 140 422 195 C422 250 392 330 256 420 Z';
 const LEAF_COUNT = 10;
+// How long the code screen counts down before it offers a new code. Display only: MsGate decides how long a code
+// really works (300 s unless its OTP_TTL_SECONDS says otherwise), so a code typed a little late is still accepted.
+const OTP_COUNTDOWN_SECONDS = 60;
+const OTP_LENGTH = 6;
 
 // The flower turns clockwise; loose petals drift out from behind it and spread around it.
 const PetalBloom = () => (
@@ -62,7 +66,7 @@ const LoginPage = () => {
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const [step, setStep] = useState(0); // 0: Welcome (Google first), 1: Phone number, 2: OTP
   const [loading, setLoading] = useState(false);
-  const [otpTimer, setOtpTimer] = useState(42);
+  const [otpTimer, setOtpTimer] = useState(OTP_COUNTDOWN_SECONDS);
   const [authMode, setAuthMode] = useState(null); // 'firebase' | 'backend'
   const [backendOtp, setBackendOtp] = useState(null); // dev-only: OTP from backend response
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -173,7 +177,7 @@ const LoginPage = () => {
 
       showAlert(res.message || 'OTP sent successfully!', 'success');
       setStep(2);
-      setOtpTimer(42);
+      setOtpTimer(OTP_COUNTDOWN_SECONDS);
       setLoading(false);
       return;
     } catch (backendErr) {
@@ -197,7 +201,7 @@ const LoginPage = () => {
 
       showAlert('OTP sent successfully!', 'success');
       setStep(2);
-      setOtpTimer(42);
+      setOtpTimer(OTP_COUNTDOWN_SECONDS);
     } catch (firebaseErr) {
       console.error('Firebase phone auth also failed:', firebaseErr.code || firebaseErr.message);
       // Clean up reCAPTCHA so it doesn't interfere
@@ -256,14 +260,34 @@ const LoginPage = () => {
     }
   };
 
+  // A whole code arrived at once (pasted, or filled in by the keyboard / Android autofill from the SMS): spread it over
+  // the six boxes. Filling the sixth box submits it, like typing the last digit does.
+  const fillOtp = (digits) => {
+    const next = Array.from({ length: OTP_LENGTH }, (_, i) => digits[i] || '');
+    setOtp(next);
+    otpRefs.current[Math.min(digits.length, OTP_LENGTH) - 1]?.focus();
+  };
+
   const handleOtpChange = (index, value) => {
-    if (!/^\d*$/.test(value)) return;
+    const digits = value.replace(/\D/g, '');
+    if (digits.length >= 4) {
+      fillOtp(digits.slice(0, OTP_LENGTH));
+      return;
+    }
+    if (value && !digits) return; // a letter or symbol
     const newOtp = [...otp];
-    newOtp[index] = value.slice(-1);
+    newOtp[index] = digits.slice(-1);
     setOtp(newOtp);
-    if (value && index < 5) {
+    if (digits && index < OTP_LENGTH - 1) {
       otpRefs.current[index + 1]?.focus();
     }
+  };
+
+  const handleOtpPaste = (e) => {
+    const digits = e.clipboardData.getData('text').replace(/\D/g, '');
+    if (digits.length < 2) return; // a single digit pastes like typing
+    e.preventDefault();
+    fillOtp(digits.slice(0, OTP_LENGTH));
   };
 
   const handleOtpKeyDown = (index, e) => {
@@ -441,18 +465,24 @@ const LoginPage = () => {
                 key={i}
                 ref={el => otpRefs.current[i] = el}
                 type="tel"
-                maxLength="1"
+                inputMode="numeric"
+                // The first box takes a whole code at once (keyboard / Android autofill suggestions from the SMS).
+                maxLength={i === 0 ? OTP_LENGTH : 1}
+                autoComplete={i === 0 ? 'one-time-code' : 'off'}
                 className={`otp-box ${digit ? 'filled' : ''}`}
                 value={digit}
                 onChange={(e) => handleOtpChange(i, e.target.value)}
                 onKeyDown={(e) => handleOtpKeyDown(i, e)}
+                onPaste={handleOtpPaste}
                 autoFocus={i === 0}
               />
             ))}
           </div>
 
           <div className="otp-timer">
-            {otpTimer > 0 ? `0:${otpTimer < 10 ? '0' : ''}${otpTimer}` : 'Code expired'}
+            {otpTimer > 0
+              ? `${Math.floor(otpTimer / 60)}:${String(otpTimer % 60).padStart(2, '0')}`
+              : 'Didn’t arrive? Send a new code below'}
           </div>
 
           <button
