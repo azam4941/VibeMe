@@ -6,7 +6,8 @@
     "build": "npx nest build",
     "start": "npx nest start",
     "start:dev": "npx nest start --watch",
-    "start:prod": "node dist/main"
+    "start:prod": "node dist/main",
+    "test": "node --require ts-node/register --test \"src/**/*.spec.ts\""
   },
   "dependencies": {
     "@nestjs/cli": "^11.0.0",

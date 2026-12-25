@@ -127,13 +127,14 @@ export class AuthService {
     }
     const result = await this.completeLogin(user, isNewUser);
 
-    // The welcome e-mail goes out ONCE, when the account is created - never at a later login, and not when a deleted
-    // account is brought back (`isNewUser` in the result is also true then, so it is not used here). Google is the
-    // only sign-up that has an e-mail address: phone sign-ups create the account without one and get no welcome.
-    // In the background: a MsGate problem must never break or slow down sign-up.
-    if (isNewUser) {
-      this.msgate.welcome({ id: user._id.toString(), email, name: user.name !== 'New User' ? user.name : undefined });
-    }
+    // One e-mail per successful Google login, sent only after the login really succeeded (completeLogin did not throw,
+    // so a suspended account gets none): the welcome when the account was just created, otherwise "you have signed in".
+    // A deleted account that is brought back is a login, not a sign-up (`isNewUser` in the result is also true then, so
+    // the local flag is used here). Google is the only login that has an e-mail address: phone logins get no e-mail.
+    // In the background: a MsGate problem must never break or slow down the login.
+    const mailUser = { id: user._id.toString(), email, name: user.name !== 'New User' ? user.name : undefined };
+    if (isNewUser) this.msgate.welcome(mailUser);
+    else this.msgate.loginNotice(mailUser);
     return result;
   }
 

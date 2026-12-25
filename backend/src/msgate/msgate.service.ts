@@ -144,6 +144,28 @@ export class MsGateService {
     }).catch((err) => this.logFailure('welcome e-mail', err));
   }
 
+  /**
+   * "You have just signed in" e-mail, one per successful Google login of an EXISTING account (a new account gets the
+   * welcome above instead, so nobody gets two). Same rules as `welcome`: fire and forget, a failure is only logged
+   * (MsGate's error code and request id), nothing is sent without an address or while MsGate is not set up.
+   * Plain text, with the time of the login and no token or link. No Idempotency-Key of our own: each login is a new
+   * e-mail, and MsGate's retry inside sendEmail reuses the key it makes up, so one login still queues one e-mail.
+   */
+  loginNotice(user: { id: string; email?: string; name?: string }): void {
+    if (!this.configured || !user.email) return;
+    const app = oneLine(appName(), 40);
+    const name = oneLine(user.name, 60);
+    this.sendEmail({
+      to: user.email,
+      subject: `You signed in to ${app}`,
+      body:
+        `Hi${name ? ` ${name}` : ''},\n\n` +
+        `You have just signed in to ${app} with Google, on ${new Date().toUTCString()}.\n\n` +
+        `If this was not you, please secure your Google account and contact us.\n\n` +
+        `- The ${app} team\n`,
+    }).catch((err) => this.logFailure('login e-mail', err));
+  }
+
   // ───── phone OTP ─────
 
   /**
