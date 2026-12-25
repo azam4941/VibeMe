@@ -146,7 +146,11 @@ const LoginPage = () => {
     }
   };
 
-  // Try Firebase first, fall back to backend OTP on failure
+  // Phone sign-in. MsGate first: our server asks MsGate to make the 6-digit code and text it, and MsGate checks it later
+  // (this app never makes or sees a code). Firebase phone auth is only the fallback for when MsGate / our server cannot
+  // send right now (HTTP 5xx, or no answer at all). A refusal about the person or the number - wait a moment, bad
+  // number, opted out, too many requests (4xx) - is shown as it is: falling back would text them anyway and get around
+  // the limit.
   const handleSendOtp = async (e) => {
     if (e) e.preventDefault();
     if (!phoneNumber || phoneNumber.length < 10) {
@@ -156,31 +160,7 @@ const LoginPage = () => {
     setLoading(true);
     setBackendOtp(null);
 
-    // ─── Attempt 1: Firebase Phone Auth ───
-    try {
-      setupRecaptcha();
-      const formatPhone = phoneNumber.startsWith('+') ? phoneNumber : `+91${phoneNumber}`;
-      const appVerifier = window.recaptchaVerifier;
-      const confirmationResult = await signInWithPhoneNumber(auth, formatPhone, appVerifier);
-      window.confirmationResult = confirmationResult;
-      setAuthMode('firebase');
-
-      showAlert('OTP sent successfully!', 'success');
-      setStep(2);
-      setOtpTimer(42);
-      setLoading(false);
-      return;
-    } catch (firebaseErr) {
-      console.warn('Firebase phone auth failed, falling back to backend OTP:', firebaseErr.code || firebaseErr.message);
-      // Clean up reCAPTCHA so it doesn't interfere
-      if (window.recaptchaVerifier) {
-        try { window.recaptchaVerifier.clear(); } catch (_) {}
-        window.recaptchaVerifier = null;
-      }
-      window.confirmationResult = null;
-    }
-
-    // ─── Attempt 2: Backend OTP (Twilio / Fast2SMS / console) ───
+    // ─── Attempt 1: MsGate, through our server ───
     try {
       const res = await withServerWait(() => api.sendOtp(phoneNumber));
       setAuthMode('backend');
@@ -194,9 +174,39 @@ const LoginPage = () => {
       showAlert(res.message || 'OTP sent successfully!', 'success');
       setStep(2);
       setOtpTimer(42);
+      setLoading(false);
+      return;
     } catch (backendErr) {
-      console.error('Backend OTP also failed:', backendErr);
-      showAlert(backendErr.message || 'Failed to send OTP. Please try again.', 'error');
+      const cannotSendNow = !backendErr.status || backendErr.status >= 500;
+      if (!cannotSendNow) {
+        showAlert(backendErr.message || 'Failed to send OTP. Please try again.', 'error');
+        setLoading(false);
+        return;
+      }
+      console.warn('MsGate OTP unavailable, falling back to Firebase phone auth:', backendErr.status || backendErr.message);
+    }
+
+    // ─── Attempt 2 (fallback): Firebase Phone Auth ───
+    try {
+      setupRecaptcha();
+      const formatPhone = phoneNumber.startsWith('+') ? phoneNumber : `+91${phoneNumber}`;
+      const appVerifier = window.recaptchaVerifier;
+      const confirmationResult = await signInWithPhoneNumber(auth, formatPhone, appVerifier);
+      window.confirmationResult = confirmationResult;
+      setAuthMode('firebase');
+
+      showAlert('OTP sent successfully!', 'success');
+      setStep(2);
+      setOtpTimer(42);
+    } catch (firebaseErr) {
+      console.error('Firebase phone auth also failed:', firebaseErr.code || firebaseErr.message);
+      // Clean up reCAPTCHA so it doesn't interfere
+      if (window.recaptchaVerifier) {
+        try { window.recaptchaVerifier.clear(); } catch (_) {}
+        window.recaptchaVerifier = null;
+      }
+      window.confirmationResult = null;
+      showAlert('Could not send the code right now. Please try again, or sign in with Google.', 'error');
     } finally {
       setLoading(false);
     }
