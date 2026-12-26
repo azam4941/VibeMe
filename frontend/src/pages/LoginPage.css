@@ -234,6 +234,7 @@
   color: var(--text1);
   border: 1.5px solid var(--border-medium);
 }
+.email-btn { margin-top: 12px; }
 .phone-btn:hover { background: rgba(255, 255, 255, 0.05); }
 .google-btn:hover:not(:disabled) { opacity: 0.94; }
 .google-btn:active:not(:disabled),

@@ -57,6 +57,18 @@ export function AuthProvider({ children }) {
     return result;
   };
 
+  const loginWithEmail = async (email, otp) => {
+    const result = await api.verifyEmailOtp(email, otp);
+    api.setToken(result.token);
+    api.setUser(result.user);
+    setUser(result.user);
+    setIsAuthenticated(true);
+
+    socketService.connect();
+
+    return result;
+  };
+
   const loginWithFirebase = async (idToken) => {
     const result = await api.verifyFirebaseOtp(idToken);
     api.setToken(result.token);
@@ -112,7 +124,7 @@ export function AuthProvider({ children }) {
   return (
     <AuthContext.Provider value={{
       user, setUser, loading, isAuthenticated,
-      login, loginWithFirebase, loginWithGoogle, logout, refreshUser, updateLocalUser
+      login, loginWithEmail, loginWithFirebase, loginWithGoogle, logout, refreshUser, updateLocalUser
     }}>
       {children}
     </AuthContext.Provider>

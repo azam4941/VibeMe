@@ -97,6 +97,20 @@ class ApiService {
   }
 
   // Auth
+  sendEmailOtp(email) {
+    return this.request('/auth/email-otp/send', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    });
+  }
+
+  verifyEmailOtp(email, otp) {
+    return this.request('/auth/email-otp/verify', {
+      method: 'POST',
+      body: JSON.stringify({ email, otp }),
+    });
+  }
+
   sendOtp(phoneNumber) {
     return this.request('/auth/send-otp', {
       method: 'POST',

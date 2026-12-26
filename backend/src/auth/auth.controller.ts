@@ -1,7 +1,22 @@
-import { Controller, Post, Body, Ip } from '@nestjs/common';
+import { Controller, Post, Body, Ip, Headers } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
-import { SendOtpDto, VerifyOtpDto, VerifyFirebaseDto, VerifyGoogleDto } from '../common/dto';
+import {
+  SendOtpDto,
+  VerifyOtpDto,
+  SendEmailOtpDto,
+  VerifyEmailOtpDto,
+  VerifyFirebaseDto,
+  VerifyGoogleDto,
+} from '../common/dto';
+
+/**
+ * The client's address, only when it really is the client's. Behind a proxy that main.ts was not told to trust, req.ip is
+ * the proxy, and a per-address limit would then be shared by everyone: in that case there is no address.
+ */
+function clientAddress(ip: string, forwardedFor?: string): string | undefined {
+  return Number(process.env.TRUST_PROXY_HOPS) > 0 || !forwardedFor ? ip : undefined;
+}
 
 @Controller('auth')
 export class AuthController {
@@ -9,14 +24,24 @@ export class AuthController {
 
   @Post('send-otp')
   // @Throttle({ default: { ttl: 60000, limit: 3 } })
-  async sendOtp(@Body() dto: SendOtpDto, @Ip() ip: string) {
-    return this.authService.sendOtp(dto.phoneNumber, ip);
+  async sendOtp(@Body() dto: SendOtpDto, @Ip() ip: string, @Headers('x-forwarded-for') forwardedFor?: string) {
+    return this.authService.sendOtp(dto.phoneNumber, clientAddress(ip, forwardedFor));
   }
 
   @Post('verify-otp')
   // @Throttle({ default: { ttl: 60000, limit: 10 } })
   async verifyOtp(@Body() dto: VerifyOtpDto) {
     return this.authService.verifyOtp(dto.phoneNumber, dto.otp);
+  }
+
+  @Post('email-otp/send')
+  async sendEmailOtp(@Body() dto: SendEmailOtpDto, @Ip() ip: string, @Headers('x-forwarded-for') forwardedFor?: string) {
+    return this.authService.sendEmailOtp(dto.email, clientAddress(ip, forwardedFor));
+  }
+
+  @Post('email-otp/verify')
+  async verifyEmailOtp(@Body() dto: VerifyEmailOtpDto) {
+    return this.authService.verifyEmailOtp(dto.email, dto.otp);
   }
 
   @Post('verify-firebase')

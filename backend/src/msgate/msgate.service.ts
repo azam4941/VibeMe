@@ -1,4 +1,5 @@
 import {
+  BadGatewayException,
   BadRequestException,
   HttpException,
   HttpStatus,
@@ -8,6 +9,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import axios from 'axios';
+import { parsePhoneNumberFromString } from 'libphonenumber-js/max';
 import { randomUUID } from 'crypto';
 import { isIP } from 'net';
 
@@ -15,7 +17,7 @@ import { isIP } from 'net';
  * The one MsGate module: our e-mail / SMS gateway (MSGATE_URL + MSGATE_KEY, server-side only).
  *
  *   POST /v1/messages     sendEmail / sendSms      202 = accepted and queued, NOT yet delivered
- *   POST /v1/otp/send     sendOtp                  MsGate makes the code and texts it: this app never sees or stores one
+ *   POST /v1/otp/send     sendOtp                  MsGate makes the code and texts or e-mails it: this app never sees one
  *   POST /v1/otp/verify   verifyOtp                verified only on HTTP 200 with `verified === true`
  *
  * MSGATE_KEY is a password: it is only ever put in the Authorization header. Errors are rebuilt from MsGate's answer
@@ -55,11 +57,13 @@ export function toE164(raw: string): string {
   else if (/^91\d{10}$/.test(compact)) e164 = `+${compact}`;
   else if (/^0\d{10}$/.test(compact)) e164 = `+91${compact.slice(1)}`;
   else e164 = `+91${compact}`;
-  if (!/^\+[1-9]\d{7,14}$/.test(e164)) {
+  if (!/^\+[1-9]\d{7,14}$/.test(e164) || !parsePhoneNumberFromString(e164)?.isValid()) {
     throw new BadRequestException('Enter your phone number with the country code, e.g. +919876543210.');
   }
   return e164;
 }
+
+export type OtpChannel = 'sms' | 'email';
 
 /** How a phone number is stored on a user: Indian numbers without "+91" (as the Firebase sign-in has always done). */
 export function toStoredPhone(e164: string): string {
@@ -145,13 +149,13 @@ export class MsGateService {
   }
 
   /**
-   * "You have just signed in" e-mail, one per successful Google login of an EXISTING account (a new account gets the
+   * "You have just signed in" e-mail, one per successful Google or e-mail-code login of an EXISTING account (a new account gets the
    * welcome above instead, so nobody gets two). Same rules as `welcome`: fire and forget, a failure is only logged
    * (MsGate's error code and request id), nothing is sent without an address or while MsGate is not set up.
    * Plain text, with the time of the login and no token or link. No Idempotency-Key of our own: each login is a new
    * e-mail, and MsGate's retry inside sendEmail reuses the key it makes up, so one login still queues one e-mail.
    */
-  loginNotice(user: { id: string; email?: string; name?: string }): void {
+  loginNotice(user: { id: string; email?: string; name?: string }, method: 'google' | 'email' = 'google'): void {
     if (!this.configured || !user.email) return;
     const app = oneLine(appName(), 40);
     const name = oneLine(user.name, 60);
@@ -160,13 +164,13 @@ export class MsGateService {
       subject: `You signed in to ${app}`,
       body:
         `Hi${name ? ` ${name}` : ''},\n\n` +
-        `You have just signed in to ${app} with Google, on ${new Date().toUTCString()}.\n\n` +
-        `If this was not you, please secure your Google account and contact us.\n\n` +
+        `You have just signed in to ${app} with ${method === 'google' ? 'Google' : 'an e-mail code'}, on ${new Date().toUTCString()}.\n\n` +
+        `If this was not you, please secure your ${method === 'google' ? 'Google' : 'e-mail'} account and contact us.\n\n` +
         `- The ${app} team\n`,
     }).catch((err) => this.logFailure('login e-mail', err));
   }
 
-  // ───── phone OTP ─────
+  // ───── one-time codes (SMS or e-mail) ─────
 
   /**
    * Behind a proxy (Render) the app sees the proxy's address, not the person's, and MsGate would then count everyone
@@ -182,52 +186,57 @@ export class MsGateService {
   }
 
   /**
-   * Text a login code to `phone` (E.164). One attempt only, no retry: /v1/otp/send takes no Idempotency-Key, so a
-   * retried send could text the person twice. Nothing is returned: the code never passes through this server.
+   * Send a login code to `to` (an E.164 number, or an e-mail address with `channel` "email"). One attempt only, no
+   * retry: /v1/otp/send takes no Idempotency-Key, so a retried send could reach the person twice. Nothing is returned: the code never passes through this server.
    */
-  async sendOtp(phone: string, clientIp?: string): Promise<void> {
-    if (!this.configured) {
-      throw new ServiceUnavailableException('Phone OTP login is not available right now. Please sign in with Google.');
-    }
-    const request: Record<string, string> = { to: phone, app_name: appName() };
+  async sendOtp(to: string, clientIp?: string, channel: OtpChannel = 'sms'): Promise<void> {
+    this.assertOtpAvailable(channel);
+    const request: Record<string, string> = { to, app_name: appName() };
+    if (channel === 'email') request.channel = channel; // "sms" is MsGate's default
     const ip = this.usableClientIp(clientIp);
     if (ip) request.client_ip = ip;
     try {
       await this.post('/v1/otp/send', request);
     } catch (err) {
-      throw this.sendFailure(err);
+      throw this.sendFailure(err, channel);
     }
   }
 
   /**
-   * Ask MsGate whether `code` is right for `phone`. Verified ONLY on HTTP 200 with `verified === true`; returns the
-   * number MsGate verified (E.164): log the person in as THAT. A wrong, expired or used-up code throws 401; anything
-   * else (MsGate or the network down, a bad key, an odd answer) throws 503 - never "verified". One attempt, no retry:
+   * Ask MsGate whether `code` is right for `to`. Verified ONLY on HTTP 200 with `verified === true`; returns the
+   * number or address MsGate verified: log the person in as THAT. A wrong, expired or used-up code throws 401; anything
+   * else (MsGate or the network down, a bad key, an odd answer) throws 502 - never "verified". One attempt, no retry:
    * a successful check uses the code up, so repeating it would wrongly report the right code as spent.
    */
-  async verifyOtp(phone: string, code: string): Promise<string> {
-    if (!this.configured) {
-      throw new ServiceUnavailableException('Phone OTP login is not available right now. Please sign in with Google.');
-    }
+  async verifyOtp(to: string, code: string, channel: OtpChannel = 'sms'): Promise<string> {
+    this.assertOtpAvailable(channel);
+    const request: Record<string, string> = { to, code: String(code ?? '').trim() };
+    if (channel === 'email') request.channel = channel;
     let reply: Reply;
     try {
-      reply = await this.post('/v1/otp/verify', { to: phone, code: String(code ?? '').trim() });
+      reply = await this.post('/v1/otp/verify', request);
     } catch (err) {
       if (err instanceof MsGateError && err.status === 400 && err.code.startsWith('otp_')) {
         const left = (err.details as any)?.[0]?.attempts_left;
-        throw new UnauthorizedException(this.wrongCodeMessage(err.code.slice('otp_'.length), left));
+        throw new UnauthorizedException(this.wrongCodeMessage(err.code.slice('otp_'.length), left, channel));
       }
       this.logFailure('otp verify', err);
-      throw new ServiceUnavailableException('Could not check the code. Please try again.');
+      throw new BadGatewayException('Could not check the code. Please try again.');
     }
     if (reply.status !== 200 || reply.data?.verified !== true) {
       this.logger.error(`MsGate answered ${reply.status} to a code check without a clear "verified: true"`);
-      throw new ServiceUnavailableException('Could not check the code. Please try again.');
+      throw new BadGatewayException('Could not check the code. Please try again.');
     }
-    return typeof reply.data.to === 'string' && reply.data.to ? reply.data.to : phone;
+    return typeof reply.data.to === 'string' && reply.data.to ? reply.data.to : to;
   }
 
-  private wrongCodeMessage(reason: string, attemptsLeft?: unknown): string {
+  private assertOtpAvailable(channel: OtpChannel): void {
+    if (this.configured) return;
+    const what = channel === 'sms' ? 'Phone' : 'E-mail';
+    throw new ServiceUnavailableException(`${what} code login is not available right now. Please sign in with Google.`);
+  }
+
+  private wrongCodeMessage(reason: string, attemptsLeft: unknown, channel: OtpChannel): string {
     switch (reason) {
       case 'incorrect':
         return typeof attemptsLeft === 'number' ? `Invalid OTP. ${attemptsLeft} attempts remaining.` : 'Invalid OTP.';
@@ -236,27 +245,35 @@ export class MsGateService {
       case 'expired':
         return 'OTP expired. Request a new one.';
       case 'not_found':
-        return 'No OTP requested for this number. Send OTP first.';
+        return `No OTP requested for this ${channel === 'sms' ? 'number' : 'e-mail address'}. Send OTP first.`;
       default:
         return 'That code did not work.';
     }
   }
 
-  private sendFailure(err: unknown): HttpException {
-    this.logFailure('otp send', err);
+  private sendFailure(err: unknown, channel: OtpChannel): HttpException {
+    this.logFailure(`otp send (${channel})`, err);
+    const sms = channel === 'sms';
     switch (err instanceof MsGateError ? err.code : undefined) {
       case 'otp_cooldown':
       case 'otp_rate_limited':
         return new HttpException('Please wait a moment, then try again.', HttpStatus.TOO_MANY_REQUESTS);
       case 'validation_error':
-        return new BadRequestException('Enter your phone number with the country code, e.g. +919876543210.');
-      case 'recipient_suppressed':
-        return new BadRequestException('This number has opted out of text messages.');
-      default:
-        // channel_unavailable (no phone connected to MsGate), quota_exceeded, MsGate or the network down, a bad key...
-        return new ServiceUnavailableException(
-          'Could not send the OTP SMS right now. Please try again, or sign in with Google.',
+        return new BadRequestException(
+          sms ? 'Enter your phone number with the country code, e.g. +919876543210.' : 'Enter a valid e-mail address.',
         );
+      case 'recipient_suppressed':
+        return new BadRequestException(
+          sms ? 'This number has opted out of text messages.' : 'This address has opted out of our e-mails.',
+        );
+      case 'channel_unavailable':
+      case 'quota_exceeded':
+        return new ServiceUnavailableException(
+          `${sms ? 'SMS' : 'E-mail'} is temporarily unavailable. Please try again later, or sign in with Google.`,
+        );
+      default:
+        // MsGate or the network down, a bad key...
+        return new BadGatewayException('Could not send the code. Try again later.');
     }
   }
 

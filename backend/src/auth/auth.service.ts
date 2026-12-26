@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, Logger, UnauthorizedException } from '@nestjs/common';
+import { Injectable, HttpException, HttpStatus, Logger, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { UsersService } from '../users/users.service';
 import { UserDoc } from '../users/user.model';
@@ -42,9 +42,11 @@ if (!admin.apps.length) {
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
 
-  // Texts actually sent per phone (timestamps only, never a code): max 5 per 10 minutes. MsGate enforces its own
-  // cooldown and per-person limits on top of this.
+  // Codes actually sent per phone number or e-mail address (timestamps only, never a code): max 5 per 10 minutes. MsGate
+  // enforces its own cooldown and per-person limits on top of this.
   private otpSendLog = new Map<string, number[]>();
+  // Requests for a code per client address (SMS and e-mail together): max 20 per hour.
+  private otpIpLog = new Map<string, number[]>();
 
   constructor(
     private usersService: UsersService,
@@ -130,11 +132,42 @@ export class AuthService {
     // One e-mail per successful Google login, sent only after the login really succeeded (completeLogin did not throw,
     // so a suspended account gets none): the welcome when the account was just created, otherwise "you have signed in".
     // A deleted account that is brought back is a login, not a sign-up (`isNewUser` in the result is also true then, so
-    // the local flag is used here). Google is the only login that has an e-mail address: phone logins get no e-mail.
-    // In the background: a MsGate problem must never break or slow down the login.
+    // the local flag is used here). Phone logins have no e-mail address, so they get none.
+    this.sendLoginMail(user, email, isNewUser, 'google');
+    return result;
+  }
+
+  /** In the background: a MsGate problem must never break or slow down the login. */
+  private sendLoginMail(user: UserDoc, email: string, isNewUser: boolean, method: 'google' | 'email'): void {
     const mailUser = { id: user._id.toString(), email, name: user.name !== 'New User' ? user.name : undefined };
     if (isNewUser) this.msgate.welcome(mailUser);
-    else this.msgate.loginNotice(mailUser);
+    else this.msgate.loginNotice(mailUser, method);
+  }
+
+  // ───── E-mail code sign-in ─────
+
+  /** Step 1: MsGate makes a code and e-mails it. The answer is the same whether or not the address has an account. */
+  async sendEmailOtp(rawEmail: string, clientIp?: string): Promise<{ sent: true; message: string }> {
+    const email = rawEmail.trim().toLowerCase();
+    this.enforceOtpRateLimit(email, clientIp);
+    await this.msgate.sendOtp(email, clientIp, 'email');
+    this.recordOtpSend(email);
+    return { sent: true, message: 'Code sent. Check your e-mail.' };
+  }
+
+  /** Step 2: MsGate checks the code. The same address as a Google sign-in opens the same account. */
+  async verifyEmailOtp(rawEmail: string, otp: string): Promise<{ token: string; user: any; isNewUser: boolean }> {
+    const verified = await this.msgate.verifyOtp(rawEmail.trim().toLowerCase(), otp, 'email');
+    const email = verified.trim().toLowerCase();
+
+    let user = await this.usersService.findByEmail(email);
+    let isNewUser = false;
+    if (!user) {
+      user = await this.usersService.create({ email, name: 'New User' });
+      isNewUser = true;
+    }
+    const result = await this.completeLogin(user, isNewUser);
+    this.sendLoginMail(user, email, isNewUser, 'email');
     return result;
   }
 
@@ -173,19 +206,14 @@ export class AuthService {
    * Phone sign-in, step 1: MsGate makes a code and texts it. This server never sees or stores the code.
    * `clientIp` lets MsGate rate-limit per person as well as per phone number.
    */
-  async sendOtp(phoneNumber: string, clientIp?: string): Promise<{ message: string }> {
+  async sendOtp(phoneNumber: string, clientIp?: string): Promise<{ sent: true; message: string }> {
     const phone = toE164(phoneNumber);
-    this.enforceOtpRateLimit(phone);
+    this.enforceOtpRateLimit(phone, clientIp);
 
     await this.msgate.sendOtp(phone, clientIp);
+    this.recordOtpSend(phone);
 
-    // Count only texts that were really queued, so a MsGate outage does not lock people out.
-    const now = Date.now();
-    const sends = (this.otpSendLog.get(phone) || []).filter((t) => t > now - 600_000);
-    sends.push(now);
-    this.otpSendLog.set(phone, sends);
-
-    return { message: 'OTP sent successfully via SMS' };
+    return { sent: true, message: 'OTP sent successfully via SMS' };
   }
 
   /** Phone sign-in, step 2: MsGate checks the code. We log the person in as the number MsGate verified. */
@@ -204,11 +232,25 @@ export class AuthService {
     return this.completeLogin(user, isNewUser);
   }
 
-  private enforceOtpRateLimit(phoneNumber: string): void {
-    const sends = this.otpSendLog.get(phoneNumber) || [];
-    const recentSends = sends.filter(t => t > Date.now() - 600_000); // last 10 minutes
-    if (recentSends.length >= 5) {
-      throw new BadRequestException('Too many OTP requests. Try again in 10 minutes.');
+  private enforceOtpRateLimit(recipient: string, clientIp?: string): void {
+    const now = Date.now();
+    if (clientIp) {
+      const asked = (this.otpIpLog.get(clientIp) || []).filter((t) => t > now - 3_600_000);
+      if (asked.length >= 20) this.tooMany('Too many code requests. Try again in an hour.');
+      this.otpIpLog.set(clientIp, [...asked, now]);
     }
+    const sends = (this.otpSendLog.get(recipient) || []).filter((t) => t > now - 600_000);
+    if (sends.length >= 5) this.tooMany('Too many OTP requests. Try again in 10 minutes.');
+  }
+
+  /** Count only codes that were really queued, so a MsGate outage does not lock people out. */
+  private recordOtpSend(recipient: string): void {
+    const now = Date.now();
+    const sends = (this.otpSendLog.get(recipient) || []).filter((t) => t > now - 600_000);
+    this.otpSendLog.set(recipient, [...sends, now]);
+  }
+
+  private tooMany(message: string): never {
+    throw new HttpException(message, HttpStatus.TOO_MANY_REQUESTS);
   }
 }

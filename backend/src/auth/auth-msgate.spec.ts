@@ -174,14 +174,14 @@ describe('phone login: the code is made and checked by MsGate', () => {
     assert.equal(calls[0].body.to, '+919876543210');
     assert.equal(calls[0].body.app_name, 'Vibloom');
     assert.equal('client_ip' in calls[0].body, false); // TRUST_PROXY_HOPS is unset
-    assert.deepEqual(Object.keys(out), ['message']);
+    assert.deepEqual(Object.keys(out), ['sent', 'message']);
     assert.ok(!JSON.stringify(out).match(/\d{6}/), 'no code in the answer');
   });
 
   it('send: no retry when MsGate fails (a retry could text the person twice)', async () => {
     const { auth } = build();
     answers = [msgGateError(503, 'unavailable'), ok202];
-    await assert.rejects(() => auth.sendOtp('9876543210'), (e: any) => e.getStatus() === 503);
+    await assert.rejects(() => auth.sendOtp('9876543210'), (e: any) => e.getStatus() === 502);
     assert.equal(calls.length, 1);
   });
 
@@ -219,19 +219,89 @@ describe('phone login: the code is made and checked by MsGate', () => {
   it('verify: a 200 without verified:true is NOT a login', async () => {
     const { auth, created } = build();
     answers = [{ status: 200, data: { verified: false } }];
-    await assert.rejects(() => auth.verifyOtp('9876543210', '482913'), (e: any) => e.getStatus() === 503);
+    await assert.rejects(() => auth.verifyOtp('9876543210', '482913'), (e: any) => e.getStatus() === 502);
     assert.equal(created.length, 0);
   });
 
-  it('verify: MsGate down or bad key -> not verified (503), never a login, no retry', async () => {
+  it('verify: MsGate down or bad key -> not verified (502), never a login, no retry', async () => {
     const { auth, created } = build();
     const down: any = new Error('boom');
     down.code = 'ECONNREFUSED';
     answers = [down];
-    await assert.rejects(() => auth.verifyOtp('9876543210', '482913'), (e: any) => e.getStatus() === 503);
+    await assert.rejects(() => auth.verifyOtp('9876543210', '482913'), (e: any) => e.getStatus() === 502);
     answers = [msgGateError(401, 'unauthorized')];
-    await assert.rejects(() => auth.verifyOtp('9876543210', '482913'), (e: any) => e.getStatus() === 503);
+    await assert.rejects(() => auth.verifyOtp('9876543210', '482913'), (e: any) => e.getStatus() === 502);
     assert.equal(calls.length, 2);
     assert.equal(created.length, 0);
+  });
+});
+
+describe('e-mail code login', () => {
+  const verified = { status: 200, data: { verified: true, to: 'rani@example.com', otp_id: 'o1' } };
+
+  it('send: asks MsGate for an e-mail code and returns no code', async () => {
+    const { auth } = build();
+    const out = await auth.sendEmailOtp('  Rani@Example.com ');
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, 'https://msgate.test/v1/otp/send');
+    assert.deepEqual(calls[0].body, { to: 'rani@example.com', app_name: 'Vibloom', channel: 'email' });
+    assert.deepEqual(Object.keys(out), ['sent', 'message']);
+  });
+
+  it('send: mailbox not connected or daily cap -> 503, anything else -> 502, never retried', async () => {
+    const { auth } = build();
+    for (const [code, status] of [['channel_unavailable', 503], ['quota_exceeded', 503], ['boom', 502]] as const) {
+      answers = [msgGateError(422, code)];
+      await assert.rejects(() => auth.sendEmailOtp('rani@example.com'), (e: any) => e.getStatus() === status);
+    }
+    assert.equal(calls.length, 3);
+  });
+
+  it('send: the sixth code to one address within 10 minutes is refused with 429', async () => {
+    const { auth } = build();
+    for (let i = 0; i < 5; i++) await auth.sendEmailOtp('rani@example.com');
+    await assert.rejects(() => auth.sendEmailOtp('rani@example.com'), (e: any) => e.getStatus() === 429);
+    assert.equal(calls.length, 5);
+  });
+
+  it('send: one client address gets 20 requests an hour, across recipients', async () => {
+    const { auth } = build();
+    for (let i = 0; i < 20; i++) await auth.sendEmailOtp(`user${i}@example.com`, '203.0.113.7');
+    await assert.rejects(() => auth.sendEmailOtp('other@example.com', '203.0.113.7'), (e: any) => e.getStatus() === 429);
+    assert.equal(calls.length, 20);
+  });
+
+  it('verify ok: opens the existing account of that address and sends the "signed in" e-mail', async () => {
+    const { auth, created } = build({ existing: existingUser });
+    answers = [verified];
+    const result = await auth.verifyEmailOtp('Rani@Example.com', '482913');
+    await settle();
+    assert.deepEqual(calls[0].body, { to: 'rani@example.com', code: '482913', channel: 'email' });
+    assert.equal(result.token, 'app-jwt-token');
+    assert.equal(result.isNewUser, false);
+    assert.equal(created.length, 0);
+    assert.equal(emails().length, 1);
+    assert.match(emails()[0].body.body, /with an e-mail code/);
+  });
+
+  it('verify ok: a new address creates the account and sends the welcome; a failed e-mail changes nothing', async () => {
+    const { auth, created } = build();
+    answers = [verified, msgGateError(422, 'channel_unavailable')];
+    const result = await auth.verifyEmailOtp('rani@example.com', '482913');
+    await settle();
+    assert.equal(result.isNewUser, true);
+    assert.equal(created[0].email, 'rani@example.com');
+    assert.match(emails()[0].body.subject, /Welcome/);
+  });
+
+  it('verify: wrong code -> 401, MsGate down -> 502; nobody is logged in, created or e-mailed', async () => {
+    const { auth, created } = build();
+    answers = [msgGateError(400, 'otp_incorrect', [{ attempts_left: 4 }])];
+    await assert.rejects(() => auth.verifyEmailOtp('rani@example.com', '000000'), (e: any) => e.getStatus() === 401);
+    answers = [msgGateError(500, 'internal')];
+    await assert.rejects(() => auth.verifyEmailOtp('rani@example.com', '482913'), (e: any) => e.getStatus() === 502);
+    await settle();
+    assert.equal(created.length, 0);
+    assert.equal(emails().length, 0);
   });
 });

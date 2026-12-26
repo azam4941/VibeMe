@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useAlert } from '../context/AlertContext';
-import { ArrowLeft, ShieldCheck, Heart, Smartphone } from 'lucide-react';
+import { ArrowLeft, ShieldCheck, Heart, Smartphone, Mail } from 'lucide-react';
 import { auth } from '../services/firebase';
 import { RecaptchaVerifier, signInWithPhoneNumber, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import { Capacitor } from '@capacitor/core';
@@ -63,8 +63,10 @@ const PetalBloom = () => (
 
 const LoginPage = () => {
   const [phoneNumber, setPhoneNumber] = useState('');
+  const [email, setEmail] = useState('');
+  const [method, setMethod] = useState('phone'); // which code login: 'phone' | 'email'
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
-  const [step, setStep] = useState(0); // 0: Welcome (Google first), 1: Phone number, 2: OTP
+  const [step, setStep] = useState(0); // 0: Welcome (Google first), 1: Phone number or e-mail, 2: OTP
   const [loading, setLoading] = useState(false);
   const [otpTimer, setOtpTimer] = useState(OTP_COUNTDOWN_SECONDS);
   const [authMode, setAuthMode] = useState(null); // 'firebase' | 'backend'
@@ -73,7 +75,7 @@ const LoginPage = () => {
   // True only while we wait for OUR server (not while the person picks a Google account or types a code).
   const [serverCall, setServerCall] = useState(false);
   const [showWakeNote, setShowWakeNote] = useState(false);
-  const { login, loginWithFirebase, loginWithGoogle } = useAuth();
+  const { login, loginWithEmail, loginWithFirebase, loginWithGoogle } = useAuth();
   // Google does not allow its sign-in page inside the Android WebView, so the app signs in through the native
   // plugin (account picker). An APK built before the plugin was added does not have it: it stays phone-only.
   const isNative = Capacitor.isNativePlatform();
@@ -124,7 +126,7 @@ const LoginPage = () => {
 
   // Load the (invisible) reCAPTCHA as soon as the phone screen opens, so "Send code" does not have to wait for it.
   useEffect(() => {
-    if (step !== 1) return;
+    if (step !== 1 || method !== 'phone') return;
     try {
       setupRecaptcha();
       // Could not pre-load it (e.g. blocked): drop it so "Send code" starts from a clean state and can fall back.
@@ -132,7 +134,7 @@ const LoginPage = () => {
     } catch {
       window.recaptchaVerifier = null;
     }
-  }, [step]);
+  }, [step, method]);
 
   // Going back removes the phone screen's reCAPTCHA element, so start fresh.
   const resetRecaptcha = () => {
@@ -150,6 +152,32 @@ const LoginPage = () => {
     }
   };
 
+  const openCodeLogin = (next) => {
+    setMethod(next);
+    setStep(1);
+  };
+
+  // E-mail sign-in: the code is made, sent and checked by MsGate through our server. There is no fallback.
+  const sendEmailCode = async () => {
+    const address = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
+      showAlert('Please enter a valid e-mail address', 'warning');
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await withServerWait(() => api.sendEmailOtp(address));
+      setAuthMode('backend');
+      showAlert(res.message || 'Code sent. Check your e-mail.', 'success');
+      setStep(2);
+      setOtpTimer(OTP_COUNTDOWN_SECONDS);
+    } catch (err) {
+      showAlert(err.message || 'Could not send the code. Please try again.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // Phone sign-in. MsGate first: our server asks MsGate to make the 6-digit code and text it, and MsGate checks it later
   // (this app never makes or sees a code). Firebase phone auth is only the fallback for when MsGate / our server cannot
   // send right now (HTTP 5xx, or no answer at all). A refusal about the person or the number - wait a moment, bad
@@ -157,6 +185,10 @@ const LoginPage = () => {
   // the limit.
   const handleSendOtp = async (e) => {
     if (e) e.preventDefault();
+    if (method === 'email') {
+      await sendEmailCode();
+      return;
+    }
     if (!phoneNumber || phoneNumber.length < 10) {
       showAlert('Please enter a valid phone number', 'warning');
       return;
@@ -305,7 +337,9 @@ const LoginPage = () => {
     }
     setLoading(true);
     try {
-      if (authMode === 'firebase' && window.confirmationResult) {
+      if (method === 'email') {
+        await withServerWait(() => loginWithEmail(email.trim(), otpString));
+      } else if (authMode === 'firebase' && window.confirmationResult) {
         const result = await window.confirmationResult.confirm(otpString);
         const idToken = await result.user.getIdToken();
         await withServerWait(() => loginWithFirebase(idToken));
@@ -356,17 +390,22 @@ const LoginPage = () => {
 
               <div className="login-divider"><span>or</span></div>
 
-              <button type="button" className="phone-btn" onClick={() => setStep(1)}>
+              <button type="button" className="phone-btn" onClick={() => openCodeLogin('phone')}>
                 <Smartphone size={18} />
                 <span>Use my phone number</span>
               </button>
             </>
           ) : (
-            <button type="button" className="btn btn-primary btn-block login-submit" onClick={() => setStep(1)}>
+            <button type="button" className="btn btn-primary btn-block login-submit" onClick={() => openCodeLogin('phone')}>
               <Smartphone size={18} />
               <span>Continue with phone number</span>
             </button>
           )}
+
+          <button type="button" className="phone-btn email-btn" onClick={() => openCodeLogin('email')}>
+            <Mail size={18} />
+            <span>Use my email</span>
+          </button>
 
           {showWakeNote && (
             <p className="login-wake" role="status">Waking up the server… the first sign-in after a quiet spell can take up to a minute.</p>
@@ -380,7 +419,7 @@ const LoginPage = () => {
     );
   }
 
-  // ===== PHONE NUMBER SCREEN (fallback) =====
+  // ===== PHONE NUMBER / EMAIL SCREEN =====
   if (step === 1) {
     return (
       <div className="vibe-login page-dark">
@@ -388,12 +427,27 @@ const LoginPage = () => {
           <button type="button" className="login-back" onClick={() => { resetRecaptcha(); setStep(0); }} aria-label="Back">
             <ArrowLeft size={22} />
           </button>
-          <h1 className="login-title">What's your number?</h1>
-          <p className="login-sub">We'll text you a 6-digit code to log you in.</p>
+          <h1 className="login-title">{method === 'email' ? "What's your email?" : "What's your number?"}</h1>
+          <p className="login-sub">We'll {method === 'email' ? 'email' : 'text'} you a 6-digit code to log you in.</p>
         </div>
         <div className="login-form-card">
           <div id="recaptcha-container"></div>
-          <label className="ig-label" htmlFor="login-phone">Mobile number</label>
+          <label className="ig-label" htmlFor={`login-${method}`}>{method === 'email' ? 'Email address' : 'Mobile number'}</label>
+          {method === 'email' ? (
+            <div className="phone-input-row">
+              <input
+                id="login-email"
+                type="email"
+                autoComplete="email"
+                autoCapitalize="none"
+                className="phone-input"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !loading) handleSendOtp(e); }}
+              />
+            </div>
+          ) : (
           <div className="phone-input-row">
             <span className="phone-flag">🇮🇳</span>
             <div className="phone-sep" />
@@ -409,6 +463,7 @@ const LoginPage = () => {
               onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, '').slice(0, 10))}
             />
           </div>
+          )}
 
           <button
             className={`btn btn-primary btn-block login-submit ${loading ? 'btn-loading' : ''}`}
@@ -449,7 +504,7 @@ const LoginPage = () => {
           <ArrowLeft size={22} />
         </button>
         <h1 className="otp-title">Enter your code</h1>
-        <p className="otp-sub">Sent to <span>+91 {phoneNumber}</span></p>
+        <p className="otp-sub">Sent to <span>{method === 'email' ? email.trim() : `+91 ${phoneNumber}`}</span></p>
       </div>
       <div className="login-form-card">
         <label className="ig-label otp-label">6-digit code</label>
@@ -504,7 +559,7 @@ const LoginPage = () => {
 
         <div className="otp-note">
           <div className="otp-note-dot" />
-          <p>Your number is never shared with anyone. We use it only for secure login.</p>
+          <p>Your {method === 'email' ? 'email address' : 'number'} is never shown to other members.{method === 'email' && ' Check your spam folder if the code is not there.'}</p>
         </div>
       </div>
     </div>

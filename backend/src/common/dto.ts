@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsArray, IsEnum, IsIn, IsDateString, IsNumber, Min, Max, MaxLength, MinLength, ArrayMaxSize, ArrayUnique, Matches } from 'class-validator';
+import { IsString, IsOptional, IsArray, IsEnum, IsIn, IsDateString, IsNumber, Min, Max, MaxLength, MinLength, ArrayMaxSize, ArrayUnique, Matches, IsEmail } from 'class-validator';
 import { GENDERS, RELATIONSHIP_GOALS, MAX_PHOTOS } from './dating.constants';
 import { SUBSCRIPTION_PLAN_IDS } from './subscription.constants';
 
@@ -20,6 +20,22 @@ export class VerifyOtpDto {
   @IsString()
   @MinLength(6)
   @MaxLength(6)
+  otp: string;
+}
+
+export class SendEmailOtpDto {
+  @IsEmail()
+  @MaxLength(254)
+  email: string;
+}
+
+export class VerifyEmailOtpDto {
+  @IsEmail()
+  @MaxLength(254)
+  email: string;
+
+  @IsString()
+  @Matches(/^\d{6}$/)
   otp: string;
 }
 
