@@ -91,6 +91,16 @@ const SubscribePage = () => {
         name: 'Vibloom',
         description: `${order.plan.label} subscription`,
         prefill: { contact: user?.phoneNumber || '', email: user?.email || '' },
+        // Inside the Android app, Razorpay only offers PhonePe, Google Pay, Paytm etc. when told it may open them.
+        ...(window.Capacitor?.getPlatform?.() === 'android' ? { webview_intent: true } : {}),
+        // UPI first, then the other methods.
+        config: {
+          display: {
+            blocks: { upi: { name: 'Pay with any UPI app', instruments: [{ method: 'upi' }] } },
+            sequence: ['block.upi'],
+            preferences: { show_default_blocks: true },
+          },
+        },
         theme: { color: getComputedStyle(document.documentElement).getPropertyValue('--purple').trim() || '#E23D6D' },
         handler: (response) => confirmPayment({
           razorpayOrderId: response.razorpay_order_id,
