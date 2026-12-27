@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">Vibloom</string>
     <string name="title_activity_main">Vibloom</string>
-    <string name="package_name">com.vibloom.app</string>
-    <string name="custom_url_scheme">com.vibloom.app</string>
+    <string name="package_name">com.agentmartlab.vibloom</string>
+    <string name="custom_url_scheme">com.agentmartlab.vibloom</string>
 </resources>

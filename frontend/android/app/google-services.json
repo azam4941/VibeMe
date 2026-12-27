@@ -7,6 +7,43 @@
   "client": [
     {
       "client_info": {
+        "mobilesdk_app_id": "1:565797946033:android:cd0a4d3ffa733a4e839890",
+        "android_client_info": {
+          "package_name": "com.agentmartlab.vibloom"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "565797946033-r49f4rb53rj1mkro1qm8a4q63jooiu2j.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.agentmartlab.vibloom",
+            "certificate_hash": "892ed9cb245e7383cde7d9f22a3faf8565fdfc33"
+          }
+        },
+        {
+          "client_id": "565797946033-do6c680q873vj375k7gvfrev2btcnomm.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAz1EJVWENbrZoB_bYzyx8qvvWehuc0adw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "565797946033-do6c680q873vj375k7gvfrev2btcnomm.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
         "mobilesdk_app_id": "1:565797946033:android:7974e7fa480c1136839890",
         "android_client_info": {
           "package_name": "com.azam.rentme"
@@ -58,6 +95,14 @@
         }
       },
       "oauth_client": [
+        {
+          "client_id": "565797946033-tgie70dmkh0d6c3dsc2croana62ds46p.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.vibloom.app",
+            "certificate_hash": "892ed9cb245e7383cde7d9f22a3faf8565fdfc33"
+          }
+        },
         {
           "client_id": "565797946033-do6c680q873vj375k7gvfrev2btcnomm.apps.googleusercontent.com",
           "client_type": 3

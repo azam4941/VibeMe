@@ -1,4 +1,4 @@
-package com.vibloom.app;
+package com.agentmartlab.vibloom;
 
 import android.os.Build;
 import android.os.Bundle;
