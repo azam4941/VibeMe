@@ -56,49 +56,8 @@ export function AuthProvider({ children }) {
     initAuth();
   }, []);
 
-  const login = async (phoneNumber, otp) => {
-    const result = await api.verifyOtp(phoneNumber, otp);
-    api.setToken(result.token);
-    const signedIn = await withPlayAccess(result.user);
-    api.setUser(signedIn);
-    setUser(signedIn);
-    setIsAuthenticated(true);
-    
-    socketService.connect();
-    // register is auto-handled by socket on connect
-    
-    return result;
-  };
-
-  const loginWithEmail = async (email, otp) => {
-    const result = await api.verifyEmailOtp(email, otp);
-    api.setToken(result.token);
-    const signedIn = await withPlayAccess(result.user);
-    api.setUser(signedIn);
-    setUser(signedIn);
-    setIsAuthenticated(true);
-
-    socketService.connect();
-
-    return result;
-  };
-
-  const loginWithFirebase = async (idToken) => {
-    const result = await api.verifyFirebaseOtp(idToken);
-    api.setToken(result.token);
-    const signedIn = await withPlayAccess(result.user);
-    api.setUser(signedIn);
-    setUser(signedIn);
-    setIsAuthenticated(true);
-    
-    socketService.connect();
-    // register is auto-handled by socket on connect
-    
-    return result;
-  };
-
-  const loginWithGoogle = async (idToken) => {
-    const result = await api.verifyGoogle(idToken);
+  /** Keep the session the server answered with and open the app. */
+  const startSession = async (result) => {
     api.setToken(result.token);
     const signedIn = await withPlayAccess(result.user);
     api.setUser(signedIn);
@@ -110,6 +69,10 @@ export function AuthProvider({ children }) {
 
     return result;
   };
+
+  const loginWithPassword = async (identifier, password) => startSession(await api.passwordLogin(identifier, password));
+
+  const loginWithGoogle = async (idToken) => startSession(await api.verifyGoogle(idToken));
 
   const logout = useCallback(() => {
     api.clearToken();
@@ -140,7 +103,7 @@ export function AuthProvider({ children }) {
   return (
     <AuthContext.Provider value={{
       user, setUser, loading, isAuthenticated,
-      login, loginWithEmail, loginWithFirebase, loginWithGoogle, logout, refreshUser, updateLocalUser
+      startSession, loginWithPassword, loginWithGoogle, logout, refreshUser, updateLocalUser
     }}>
       {children}
     </AuthContext.Provider>

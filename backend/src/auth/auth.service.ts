@@ -1,10 +1,12 @@
-import { Injectable, HttpException, HttpStatus, Logger, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Injectable, HttpException, HttpStatus, Logger, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { UsersService } from '../users/users.service';
 import { UserDoc } from '../users/user.model';
 import { MsGateService, toE164, toStoredPhone } from '../msgate/msgate.service';
 import * as admin from 'firebase-admin';
 import * as path from 'path';
+import * as bcrypt from 'bcryptjs';
+import { createHash } from 'crypto';
 
 // Initialize Firebase Admin
 if (!admin.apps.length) {
@@ -38,6 +40,14 @@ if (!admin.apps.length) {
   }
 }
 
+const BCRYPT_ROUNDS = 10;
+/** Compared against when there is no account, so "no such account" takes as long as "wrong password". */
+const NO_ACCOUNT_HASH = bcrypt.hashSync('no-account', BCRYPT_ROUNDS);
+/** Its own secret: a password token must never work as a login token, or the other way round. */
+const passwordTokenSecret = () => `${process.env.JWT_SECRET || 'rentme-secret-key-2026'}:set-password`;
+/** Changes when the password changes, so a password token works only once. */
+const fingerprint = (hash: string | null) => createHash('sha256').update(hash || '').digest('hex').slice(0, 16);
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -47,6 +57,8 @@ export class AuthService {
   private otpSendLog = new Map<string, number[]>();
   // Requests for a code per client address (SMS and e-mail together): max 20 per hour.
   private otpIpLog = new Map<string, number[]>();
+  // Wrong passwords per account (max 5) and per client address (max 30) in 15 minutes.
+  private failedLogins = new Map<string, number[]>();
 
   constructor(
     private usersService: UsersService,
@@ -92,6 +104,71 @@ export class AuthService {
     const [token, fullUser] = await Promise.all([this.jwtService.signAsync(payload), this.usersService.withPhotos(user)]);
 
     return { token, user: fullUser, isNewUser };
+  }
+
+  // ───── Password sign-in ─────
+
+  /** The answer is the same for an unknown account, an account without a password and a wrong password. */
+  async passwordLogin(identifier: string, password: string, clientIp?: string) {
+    const raw = identifier.trim();
+    const isEmail = raw.includes('@');
+    const id = isEmail ? raw.toLowerCase() : toStoredPhone(toE164(raw));
+    const limits: Array<[string, number]> = [[`id:${id}`, 5]];
+    if (clientIp) limits.push([`ip:${clientIp}`, 30]);
+
+    const now = Date.now();
+    const recent = (key: string) => (this.failedLogins.get(key) || []).filter((t) => t > now - 900_000);
+    if (limits.some(([key, max]) => recent(key).length >= max)) {
+      this.tooMany('Too many wrong attempts. Try again in 15 minutes, or tap "Forgot password?".');
+    }
+    // Counted before the slow check, so many guesses sent at once cannot all get through.
+    for (const [key] of limits) this.failedLogins.set(key, [...recent(key), now]);
+
+    const user = isEmail ? await this.usersService.findByEmail(id) : await this.usersService.findByPhone(id);
+    const hash = user ? await this.usersService.getPasswordHash(user._id.toString()) : null;
+    const matches = await bcrypt.compare(password, hash || NO_ACCOUNT_HASH);
+    if (!user || !hash || !matches) {
+      throw new UnauthorizedException(
+        `Wrong ${isEmail ? 'e-mail' : 'phone number'} or password. No password yet? Tap "Forgot password?".`,
+      );
+    }
+
+    this.failedLogins.delete(`id:${id}`);
+    if (clientIp) this.failedLogins.set(`ip:${clientIp}`, recent(`ip:${clientIp}`).slice(0, -1));
+    return this.completeLogin(user, false);
+  }
+
+  /** A login that a code has just proved: also says whether there is a password, and allows setting one. */
+  private async withPasswordToken<T extends { user: any }>(result: T) {
+    const userId = String(result.user._id);
+    const hash = await this.usersService.getPasswordHash(userId);
+    const passwordToken = await this.jwtService.signAsync(
+      { userId, ph: fingerprint(hash) },
+      { secret: passwordTokenSecret(), expiresIn: '15m' },
+    );
+    return { ...result, hasPassword: !!hash, passwordToken };
+  }
+
+  async setPassword(passwordToken: string, password: string, confirmPassword: string): Promise<{ saved: true }> {
+    if (password !== confirmPassword) throw new BadRequestException('The two passwords do not match.');
+    // bcrypt only reads the first 72 bytes.
+    if (password.length < 8 || Buffer.byteLength(password) > 72) {
+      throw new BadRequestException('Use a password of 8 to 72 characters.');
+    }
+    const expired = 'This step has expired. Please ask for a new code.';
+    let payload: { userId: string; ph: string };
+    try {
+      payload = await this.jwtService.verifyAsync(passwordToken, { secret: passwordTokenSecret() });
+    } catch {
+      throw new UnauthorizedException(expired);
+    }
+    const current = await this.usersService.getPasswordHash(payload.userId);
+    if (payload.ph !== fingerprint(current)) throw new UnauthorizedException(expired);
+    await this.usersService.setPasswordHash(payload.userId, await bcrypt.hash(password, BCRYPT_ROUNDS));
+    const user = await this.usersService.findById(payload.userId);
+    this.failedLogins.delete(`id:${user.email}`);
+    this.failedLogins.delete(`id:${user.phoneNumber}`);
+    return { saved: true };
   }
 
   // ───── Google sign-in ─────
@@ -156,7 +233,7 @@ export class AuthService {
   }
 
   /** Step 2: MsGate checks the code. The same address as a Google sign-in opens the same account. */
-  async verifyEmailOtp(rawEmail: string, otp: string): Promise<{ token: string; user: any; isNewUser: boolean }> {
+  async verifyEmailOtp(rawEmail: string, otp: string) {
     const verified = await this.msgate.verifyOtp(rawEmail.trim().toLowerCase(), otp, 'email');
     const email = verified.trim().toLowerCase();
 
@@ -168,12 +245,12 @@ export class AuthService {
     }
     const result = await this.completeLogin(user, isNewUser);
     this.sendLoginMail(user, email, isNewUser, 'email');
-    return result;
+    return this.withPasswordToken(result);
   }
 
   // ───── Phone sign-in ─────
 
-  async verifyFirebaseOtp(idToken: string): Promise<{ token: string; user: any; isNewUser: boolean }> {
+  async verifyFirebaseOtp(idToken: string) {
     try {
       const decodedToken = await admin.auth().verifyIdToken(idToken);
       let phoneNumber = decodedToken.phone_number;
@@ -195,7 +272,7 @@ export class AuthService {
         user = await this.usersService.create({ phoneNumber, name: 'New User' });
         isNewUser = true;
       }
-      return await this.completeLogin(user, isNewUser);
+      return await this.withPasswordToken(await this.completeLogin(user, isNewUser));
     } catch (error) {
       console.error('Firebase Verify Error:', error.message);
       throw new UnauthorizedException('Invalid Firebase Token: ' + error.message);
@@ -217,7 +294,7 @@ export class AuthService {
   }
 
   /** Phone sign-in, step 2: MsGate checks the code. We log the person in as the number MsGate verified. */
-  async verifyOtp(phoneNumber: string, otp: string): Promise<{ token: string; user: any; isNewUser: boolean }> {
+  async verifyOtp(phoneNumber: string, otp: string) {
     const verifiedPhone = await this.msgate.verifyOtp(toE164(phoneNumber), otp);
     const storedPhone = toStoredPhone(verifiedPhone);
 
@@ -229,7 +306,7 @@ export class AuthService {
       user = await this.usersService.create({ phoneNumber: storedPhone, name: 'New User' });
       isNewUser = true;
     }
-    return this.completeLogin(user, isNewUser);
+    return this.withPasswordToken(await this.completeLogin(user, isNewUser));
   }
 
   private enforceOtpRateLimit(recipient: string, clientIp?: string): void {

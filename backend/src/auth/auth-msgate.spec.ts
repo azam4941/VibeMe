@@ -67,6 +67,7 @@ function build(opts: { existing?: any; blocked?: boolean } = {}) {
     update: async (_id: string, patch: any) => ({ ...store, ...patch }),
     updateLastActive: async () => undefined,
     withPhotos: async (u: any) => u,
+    getPasswordHash: async () => null,
   };
   const jwt: any = { signAsync: async () => 'app-jwt-token' };
   const msgate = new MsGateService();

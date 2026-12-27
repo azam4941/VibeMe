@@ -132,6 +132,20 @@ class ApiService {
     });
   }
 
+  passwordLogin(identifier, password) {
+    return this.request('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ identifier, password }),
+    });
+  }
+
+  setPassword(passwordToken, password, confirmPassword) {
+    return this.request('/auth/password', {
+      method: 'POST',
+      body: JSON.stringify({ passwordToken, password, confirmPassword }),
+    });
+  }
+
   // Google sign-in: `idToken` is the Firebase ID token obtained after signing in with Google.
   verifyGoogle(idToken) {
     return this.request('/auth/verify-google', {

@@ -73,6 +73,17 @@ export class UsersService {
     return user || null;
   }
 
+  // ───── Password (only the bcrypt hash is stored, in its own collection) ─────
+
+  async getPasswordHash(userId: string): Promise<string | null> {
+    const snap = await this.fs.db.collection(COLLECTIONS.userCredentials).doc(userId).get();
+    return (snap.exists && (snap.data()?.passwordHash as string)) || null;
+  }
+
+  async setPasswordHash(userId: string, passwordHash: string): Promise<void> {
+    await this.fs.db.collection(COLLECTIONS.userCredentials).doc(userId).set({ passwordHash, updatedAt: new Date() });
+  }
+
   async findById(id: string): Promise<UserDoc> {
     if (!isValidId(id)) throw new BadRequestException('Invalid user ID');
     const user = await this.users.get(id);
@@ -424,6 +435,7 @@ export class UsersService {
     const photoRefs = Array.from({ length: user.photoCount || 0 }, (_, i) => this.photos.doc(this.photoDocId(userId, i)));
     photoRefs.push(this.photos.doc(this.photoDocId(userId, 'id')));
     await this.fs.batchDelete(photoRefs);
+    await this.fs.batchDelete([this.fs.db.collection(COLLECTIONS.userCredentials).doc(userId)]);
 
     // Free the phone number / e-mail and erase them. A banned account keeps them, so deleting cannot lift a ban.
     if (!user.isBlocked) {

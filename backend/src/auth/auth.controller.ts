@@ -8,6 +8,8 @@ import {
   VerifyEmailOtpDto,
   VerifyFirebaseDto,
   VerifyGoogleDto,
+  PasswordLoginDto,
+  SetPasswordDto,
 } from '../common/dto';
 
 /**
@@ -42,6 +44,18 @@ export class AuthController {
   @Post('email-otp/verify')
   async verifyEmailOtp(@Body() dto: VerifyEmailOtpDto) {
     return this.authService.verifyEmailOtp(dto.email, dto.otp);
+  }
+
+  /** Sign in with a phone number or e-mail address and the password. */
+  @Post('login')
+  async login(@Body() dto: PasswordLoginDto, @Ip() ip: string, @Headers('x-forwarded-for') forwardedFor?: string) {
+    return this.authService.passwordLogin(dto.identifier, dto.password, clientAddress(ip, forwardedFor));
+  }
+
+  /** Create or replace the password, right after a sign-in code proved who is asking. */
+  @Post('password')
+  async setPassword(@Body() dto: SetPasswordDto) {
+    return this.authService.setPassword(dto.passwordToken, dto.password, dto.confirmPassword);
   }
 
   @Post('verify-firebase')

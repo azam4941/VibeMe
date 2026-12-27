@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useAlert } from '../context/AlertContext';
-import { ArrowLeft, ShieldCheck, Heart, Smartphone, Mail } from 'lucide-react';
+import { ArrowLeft, ShieldCheck, Heart, Smartphone, Mail, Eye, EyeOff } from 'lucide-react';
 import { auth } from '../services/firebase';
 import { RecaptchaVerifier, signInWithPhoneNumber, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import { Capacitor } from '@capacitor/core';
@@ -26,6 +26,7 @@ const LEAF_COUNT = 10;
 // really works (300 s unless its OTP_TTL_SECONDS says otherwise), so a code typed a little late is still accepted.
 const OTP_COUNTDOWN_SECONDS = 120;
 const OTP_LENGTH = 6;
+const MIN_PASSWORD = 8;
 
 // The flower turns clockwise; loose petals drift out from behind it and spread around it.
 const PetalBloom = () => (
@@ -66,7 +67,14 @@ const LoginPage = () => {
   const [email, setEmail] = useState('');
   const [method, setMethod] = useState('phone'); // which code login: 'phone' | 'email'
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
-  const [step, setStep] = useState(0); // 0: Welcome (Google first), 1: Phone number or e-mail, 2: OTP
+  // 0: Welcome (Google first), 1: Phone number or e-mail (+ password when logging in), 2: OTP, 3: New password
+  const [step, setStep] = useState(0);
+  const [mode, setMode] = useState('login'); // 'login' | 'signup' | 'reset' (forgot password)
+  const [password, setPassword] = useState('');
+  const [rePassword, setRePassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  // The sign-in a code has just proved, held back until the password is saved.
+  const [pending, setPending] = useState(null);
   const [loading, setLoading] = useState(false);
   const [otpTimer, setOtpTimer] = useState(OTP_COUNTDOWN_SECONDS);
   const [authMode, setAuthMode] = useState(null); // 'firebase' | 'backend'
@@ -75,7 +83,7 @@ const LoginPage = () => {
   // True only while we wait for OUR server (not while the person picks a Google account or types a code).
   const [serverCall, setServerCall] = useState(false);
   const [showWakeNote, setShowWakeNote] = useState(false);
-  const { login, loginWithEmail, loginWithFirebase, loginWithGoogle } = useAuth();
+  const { startSession, loginWithPassword, loginWithGoogle } = useAuth();
   // Google does not allow its sign-in page inside the Android WebView, so the app signs in through the native
   // plugin (account picker). An APK built before the plugin was added does not have it: it stays phone-only.
   const isNative = Capacitor.isNativePlatform();
@@ -154,7 +162,81 @@ const LoginPage = () => {
 
   const openCodeLogin = (next) => {
     setMethod(next);
+    openMode('login');
     setStep(1);
+  };
+
+  const openMode = (next) => {
+    setMode(next);
+    setPassword('');
+    setRePassword('');
+    setShowPassword(false);
+  };
+
+  const validIdentifier = () => {
+    if (method === 'email' ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) : phoneNumber.length === 10) return true;
+    showAlert(method === 'email' ? 'Please enter a valid e-mail address' : 'Please enter a valid phone number', 'warning');
+    return false;
+  };
+
+  const handlePasswordLogin = async (e) => {
+    e.preventDefault();
+    if (!validIdentifier()) return;
+    if (!password) {
+      showAlert('Please enter your password', 'warning');
+      return;
+    }
+    setLoading(true);
+    try {
+      await withServerWait(() => loginWithPassword(method === 'email' ? email.trim() : phoneNumber, password));
+      showAlert('Logged in successfully!', 'success');
+    } catch (err) {
+      showAlert(err.message || 'Could not log in. Please try again.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSavePassword = async (e) => {
+    e.preventDefault();
+    if (password.length < MIN_PASSWORD) {
+      showAlert(`Password must be at least ${MIN_PASSWORD} characters`, 'warning');
+      return;
+    }
+    if (password !== rePassword) {
+      showAlert('The two passwords do not match', 'warning');
+      return;
+    }
+    setLoading(true);
+    try {
+      await withServerWait(async () => {
+        await api.setPassword(pending.passwordToken, password, rePassword);
+        await startSession(pending);
+      });
+      showAlert('Password saved. You are logged in!', 'success');
+    } catch (err) {
+      showAlert(err.message || 'Could not save the password. Please try again.', 'error');
+      if (err.status === 401) { // the 15 minutes ran out: start again with a new code
+        setPending(null);
+        setOtp(['', '', '', '', '', '']);
+        setStep(1);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // After a correct code: choose a password (sign-up, forgotten, or an account that never had one), otherwise go in.
+  const afterCode = async (result) => {
+    if (result.passwordToken && (mode === 'reset' || !result.hasPassword)) {
+      setPending(result);
+      setPassword('');
+      setRePassword('');
+      setStep(3);
+      return;
+    }
+    await startSession(result);
+    showAlert(mode === 'signup' ? 'You already have an account. Logged in!' : 'Logged in successfully!', 'success');
   };
 
   // E-mail sign-in: the code is made, sent and checked by MsGate through our server. There is no fallback.
@@ -337,16 +419,17 @@ const LoginPage = () => {
     }
     setLoading(true);
     try {
+      let result;
       if (method === 'email') {
-        await withServerWait(() => loginWithEmail(email.trim(), otpString));
+        result = await withServerWait(() => api.verifyEmailOtp(email.trim(), otpString));
       } else if (authMode === 'firebase' && window.confirmationResult) {
-        const result = await window.confirmationResult.confirm(otpString);
-        const idToken = await result.user.getIdToken();
-        await withServerWait(() => loginWithFirebase(idToken));
+        const confirmed = await window.confirmationResult.confirm(otpString);
+        const idToken = await confirmed.user.getIdToken();
+        result = await withServerWait(() => api.verifyFirebaseOtp(idToken));
       } else {
-        await withServerWait(() => login(phoneNumber, otpString));
+        result = await withServerWait(() => api.verifyOtp(phoneNumber, otpString));
       }
-      showAlert('Logged in successfully!', 'success');
+      await afterCode(result);
     } catch (err) {
       console.error(err);
       showAlert(err.message || 'Invalid OTP', 'error');
@@ -354,6 +437,55 @@ const LoginPage = () => {
       setLoading(false);
     }
   };
+
+  const passwordField = (id, label, value, setValue, autoComplete, onEnter) => (
+    <>
+      <label className="ig-label" htmlFor={id}>{label}</label>
+      <div className="phone-input-row">
+        <input
+          id={id}
+          type={showPassword ? 'text' : 'password'}
+          autoComplete={autoComplete}
+          autoCapitalize="none"
+          maxLength={72}
+          className="phone-input"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !loading && onEnter) onEnter(e); }}
+        />
+        <button type="button" className="pw-toggle" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Hide password' : 'Show password'}>
+          {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+        </button>
+      </div>
+    </>
+  );
+
+  // ===== NEW PASSWORD SCREEN =====
+  if (step === 3) {
+    return (
+      <div className="vibe-login page-dark">
+        <div className="login-hero">
+          <button type="button" className="login-back" aria-label="Back" onClick={() => { setPending(null); resetRecaptcha(); setOtp(['', '', '', '', '', '']); setStep(1); }}>
+            <ArrowLeft size={22} />
+          </button>
+          <h1 className="login-title">{mode === 'reset' ? 'New password' : 'Create a password'}</h1>
+          <p className="login-sub">Next time, log in with your {method === 'email' ? 'email address' : 'mobile number'} and this password.</p>
+        </div>
+        <div className="login-form-card">
+          <form onSubmit={handleSavePassword}>
+            {passwordField('new-password', `Password (at least ${MIN_PASSWORD} characters)`, password, setPassword, 'new-password')}
+            {passwordField('re-password', 'Re-enter password', rePassword, setRePassword, 'new-password')}
+            <button type="submit" className={`btn btn-primary btn-block login-submit ${loading ? 'btn-loading' : ''}`} disabled={loading}>
+              {loading ? 'Saving…' : 'Save and continue'}
+            </button>
+          </form>
+          {showWakeNote && (
+            <p className="login-wake" role="status">Waking up the server… this can take up to a minute after a quiet spell.</p>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   // ===== WELCOME SCREEN: Google first, phone number as the fallback =====
   if (step === 0) {
@@ -424,11 +556,15 @@ const LoginPage = () => {
     return (
       <div className="vibe-login page-dark">
         <div className="login-hero">
-          <button type="button" className="login-back" onClick={() => { resetRecaptcha(); setStep(0); }} aria-label="Back">
+          <button type="button" className="login-back" onClick={() => { if (mode !== 'login') { openMode('login'); return; } resetRecaptcha(); setStep(0); }} aria-label="Back">
             <ArrowLeft size={22} />
           </button>
-          <h1 className="login-title">{method === 'email' ? "What's your email?" : "What's your number?"}</h1>
-          <p className="login-sub">We'll {method === 'email' ? 'email' : 'text'} you a 6-digit code to log you in.</p>
+          <h1 className="login-title">{{ login: 'Log in', signup: 'Create account', reset: 'Reset password' }[mode]}</h1>
+          <p className="login-sub">
+            {mode === 'login'
+              ? `Use your ${method === 'email' ? 'email address' : 'mobile number'} and password.`
+              : `We'll ${method === 'email' ? 'email' : 'text'} you a 6-digit code, then you choose a password.`}
+          </p>
         </div>
         <div className="login-form-card">
           <div id="recaptcha-container"></div>
@@ -444,7 +580,7 @@ const LoginPage = () => {
                 placeholder="you@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter' && !loading) handleSendOtp(e); }}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !loading) (mode === 'login' ? handlePasswordLogin : handleSendOtp)(e); }}
               />
             </div>
           ) : (
@@ -461,17 +597,30 @@ const LoginPage = () => {
               placeholder="98765 43210"
               value={phoneNumber}
               onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, '').slice(0, 10))}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !loading) (mode === 'login' ? handlePasswordLogin : handleSendOtp)(e); }}
             />
           </div>
           )}
 
+          {mode === 'login' && passwordField('login-password', 'Password', password, setPassword, 'current-password', handlePasswordLogin)}
+
           <button
+            type="button"
             className={`btn btn-primary btn-block login-submit ${loading ? 'btn-loading' : ''}`}
-            onClick={handleSendOtp}
+            onClick={mode === 'login' ? handlePasswordLogin : handleSendOtp}
             disabled={loading}
           >
-            {loading ? 'Sending…' : 'Send code'}
+            {mode === 'login' ? (loading ? 'Logging in…' : 'Log in') : (loading ? 'Sending…' : 'Send code')}
           </button>
+
+          {mode === 'login' ? (
+            <>
+              <button type="button" className="link-btn" onClick={() => openMode('reset')}>Forgot password?</button>
+              <button type="button" className="link-btn" onClick={() => openMode('signup')}>New here? Create account</button>
+            </>
+          ) : (
+            <button type="button" className="link-btn" onClick={() => openMode('login')}>Already have an account? Log in</button>
+          )}
 
           {googleAvailable && (
             <button type="button" className="link-btn" onClick={handleGoogleSignIn} disabled={googleLoading || loading}>

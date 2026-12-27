@@ -17,6 +17,8 @@ export const COLLECTIONS = {
   phoneIndex: 'phoneIndex',
   /** Same idea for e-mail addresses (Google sign-in): one document per lower-cased address, hashed. */
   emailIndex: 'emailIndex',
+  /** Password hashes, one per user id. Kept off the user document so a hash can never travel with a profile. */
+  userCredentials: 'userCredentials',
   swipes: 'swipes',
   matches: 'matches',
   chatRooms: 'chatRooms',

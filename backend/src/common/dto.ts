@@ -39,6 +39,35 @@ export class VerifyEmailOtpDto {
   otp: string;
 }
 
+export class PasswordLoginDto {
+  /** A phone number or an e-mail address. */
+  @IsString()
+  @MinLength(5)
+  @MaxLength(254)
+  identifier: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(72)
+  password: string;
+}
+
+export class SetPasswordDto {
+  /** Given to the app when a sign-in code was checked. */
+  @IsString()
+  @MaxLength(2048)
+  passwordToken: string;
+
+  @IsString()
+  @MinLength(8, { message: 'Password must be at least 8 characters' })
+  @MaxLength(72, { message: 'Password must be at most 72 characters' })
+  password: string;
+
+  @IsString()
+  @MaxLength(72)
+  confirmPassword: string;
+}
+
 export class VerifyFirebaseDto {
   @IsString()
   idToken: string;

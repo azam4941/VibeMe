@@ -205,6 +205,8 @@
 }
 .phone-input::placeholder { color: var(--text3); }
 
+.pw-toggle { display: inline-flex; padding: 4px; border: none; background: none; color: var(--text2); cursor: pointer; }
+
 .login-submit { border-radius: var(--radius-md); padding: 16px 24px; font-size: 16px; }
 
 /* ====== GOOGLE + PHONE BUTTONS ====== */
