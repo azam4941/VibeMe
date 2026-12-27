@@ -24,7 +24,7 @@ const HEART_PATH = 'M256 420 C120 330 90 250 90 195 C90 140 132 105 180 105 C214
 const LEAF_COUNT = 10;
 // How long the code screen counts down before it offers a new code. Display only: MsGate decides how long a code
 // really works (300 s unless its OTP_TTL_SECONDS says otherwise), so a code typed a little late is still accepted.
-const OTP_COUNTDOWN_SECONDS = 60;
+const OTP_COUNTDOWN_SECONDS = 120;
 const OTP_LENGTH = 6;
 
 // The flower turns clockwise; loose petals drift out from behind it and spread around it.
