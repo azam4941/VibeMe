@@ -17,6 +17,9 @@ import { hasFullAccess } from '../common/subscription.constants';
 import { SUBSCRIPTION_REQUIRED } from '../common/subscription.guard';
 import { callsEnabled } from '../common/feature-flags';
 
+/** One call, from the person ringing to the person rung. */
+const callKey = (callerId: string, calleeId: string) => `${callerId}>${calleeId}`;
+
 @WebSocketGateway({
   cors: {
     origin: '*',
@@ -30,6 +33,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   private connectedUsers = new Map<string, string>(); // userId -> socketId
   private typingTimers = new Map<string, NodeJS.Timeout>();
+  private calls = new Map<string, Promise<boolean>>(); // callKey -> was call-user allowed
 
   constructor(
     private chatService: ChatService,
@@ -91,11 +95,14 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @ConnectedSocket() client: Socket,
     @MessageBody() data: { userId: string },
   ) {
-    if (!data?.userId) return;
-    this.connectedUsers.set(data.userId, client.id);
-    client.join(`user_${data.userId}`);
-    this.server.emit('user-online', { userId: data.userId });
-    console.log(`✅ User registered: ${data.userId} -> socket ${client.id} (total online: ${this.connectedUsers.size})`);
+    // Incoming calls and notifications are delivered to whoever is registered under an id, so only the signed-in user
+    // behind this socket may register, and only as themselves.
+    const userId = client.data?.userId;
+    if (!userId || data?.userId !== userId) return;
+    this.connectedUsers.set(userId, client.id);
+    client.join(`user_${userId}`);
+    this.server.emit('user-online', { userId });
+    console.log(`✅ User registered: ${userId} -> socket ${client.id} (total online: ${this.connectedUsers.size})`);
   }
 
   @SubscribeMessage('join-room')
@@ -267,15 +274,22 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return;
     }
 
-    const denied = await this.checkPaidAction(client, data.from);
-    if (denied) {
-      console.log(`📞 call-user refused for ${data.from}: ${denied.code}`);
-      client.emit('call-unavailable', { to: data.to, ...denied });
+    // Recorded before the first await: the caller's ICE candidates arrive while the checks are still running, and they
+    // wait for this same answer (see handleIceCandidate).
+    const key = callKey(data.from, data.to);
+    const check = this.checkCall(client, data.from, data.to);
+    const allowed = check.then((result) => !result.refusal);
+    this.calls.set(key, allowed);
+
+    const { refusal, callerName } = await check;
+    if (refusal) {
+      if (this.calls.get(key) === allowed) this.calls.delete(key);
+      console.log(`📞 call-user refused: ${data.from} -> ${data.to}`);
+      client.emit('call-unavailable', { to: data.to, ...refusal });
       return;
     }
 
-    console.log(`📞 call-user: ${data.from} -> ${data.to} (type: ${data.type}, caller: ${data.callerName})`);
-    console.log(`📞 Connected users:`, Array.from(this.connectedUsers.keys()).join(', '));
+    console.log(`📞 call-user: ${data.from} -> ${data.to} (type: ${data.type})`);
 
     const targetSocketId = this.connectedUsers.get(data.to);
     if (targetSocketId) {
@@ -284,55 +298,69 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         from: data.from,
         offer: data.offer,
         type: data.type,
-        callerName: data.callerName,
+        callerName,
       });
 
       // Create an incoming call notification in the DB
       try {
-        this.notificationService.notifyIncomingCall(
-          data.to,
-          data.callerName || 'Someone',
-          data.type || 'voice',
-        );
+        this.notificationService.notifyIncomingCall(data.to, callerName, data.type || 'voice');
       } catch (e) {
         console.error('Failed to create call notification:', e.message);
       }
     } else {
       console.log(`📞 Target user ${data.to} is NOT connected — sending call-unavailable`);
+      this.calls.delete(key);
       client.emit('call-unavailable', { to: data.to });
 
       // Create a missed call notification in the DB
       try {
-        this.notificationService.notifyMissedCall(
-          data.to,
-          data.callerName || 'Someone',
-          data.type || 'voice',
-        );
+        this.notificationService.notifyMissedCall(data.to, callerName, data.type || 'voice');
       } catch (e) {
         console.error('Failed to create missed call notification:', e.message);
       }
     }
   }
 
+  /**
+   * May this socket ring that person? The caller must be the signed-in user with paid access; the person called needs
+   * access too (without it "Accept" lands on the paywall, with no End button while the microphone and camera are
+   * already in use); and the two must share a conversation with no block either way. The name shown on the ringing
+   * screen comes from the stored profile, never from the caller's message.
+   */
+  private async checkCall(
+    client: Socket,
+    from: string,
+    to: string,
+  ): Promise<{ refusal?: { code?: string; error?: string }; callerName?: string }> {
+    const denied = await this.checkPaidAction(client, from);
+    if (denied) return { refusal: denied };
+    try {
+      const callee = await this.usersService.findById(to);
+      // No reason is given back, so nobody can find out from this that they were blocked.
+      if (!hasFullAccess(callee) || !(await this.chatService.canCall(from, to))) return { refusal: {} };
+      const caller = await this.usersService.findById(from);
+      return { callerName: caller.name || 'Someone' };
+    } catch {
+      return { refusal: {} };
+    }
+  }
+
+  // The events below carry on a call that call-user allowed. The sender is always the signed-in user behind the socket,
+  // whatever the payload claims.
+
   @SubscribeMessage('call-accepted')
   handleCallAccepted(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { to: string; from: string; answer: any },
+    @MessageBody() data: { to: string; answer: any },
   ) {
-    if (!data?.to || !data?.answer) {
-      console.log('📞 call-accepted: missing data fields', { to: !!data?.to, answer: !!data?.answer });
-      return;
-    }
-
-    console.log(`📞 call-accepted: ${data.from} accepted call from ${data.to}`);
+    const me = client.data?.userId;
+    // Only the person who was rung can answer.
+    if (!me || !data?.to || !data?.answer || !this.calls.has(callKey(data.to, me))) return;
 
     const targetSocketId = this.connectedUsers.get(data.to);
     if (targetSocketId) {
-      console.log(`📞 Forwarding call-answered to socket ${targetSocketId}`);
-      this.server.to(targetSocketId).emit('call-answered', {
-        from: data.from,
-        answer: data.answer,
-      });
+      console.log(`📞 call-accepted: ${me} answered ${data.to}`);
+      this.server.to(targetSocketId).emit('call-answered', { from: me, answer: data.answer });
     } else {
       console.log(`📞 ❌ Caller ${data.to} is no longer connected!`);
       // Notify the callee that the caller disconnected
@@ -343,28 +371,28 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @SubscribeMessage('call-rejected')
   handleCallRejected(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { to: string; from: string },
+    @MessageBody() data: { to: string },
   ) {
-    if (!data?.to) return;
-    console.log(`📞 call-rejected: ${data.from} rejected call from ${data.to}`);
+    const me = client.data?.userId;
+    if (!me || !data?.to || !this.calls.delete(callKey(data.to, me))) return;
     const targetSocketId = this.connectedUsers.get(data.to);
     if (targetSocketId) {
-      this.server.to(targetSocketId).emit('call-rejected', { from: data.from });
+      this.server.to(targetSocketId).emit('call-rejected', { from: me });
     }
   }
 
   @SubscribeMessage('ice-candidate')
-  handleIceCandidate(
+  async handleIceCandidate(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { to: string; from: string; candidate: any },
+    @MessageBody() data: { to: string; candidate: any },
   ) {
-    if (!data?.to || !data?.candidate) return;
+    const me = client.data?.userId;
+    if (!me || !data?.to || !data?.candidate) return;
+    const call = this.calls.get(callKey(me, data.to)) || this.calls.get(callKey(data.to, me));
+    if (!call || !(await call)) return;
     const targetSocketId = this.connectedUsers.get(data.to);
     if (targetSocketId) {
-      this.server.to(targetSocketId).emit('ice-candidate', {
-        from: data.from,
-        candidate: data.candidate,
-      });
+      this.server.to(targetSocketId).emit('ice-candidate', { from: me, candidate: data.candidate });
     } else {
       console.log(`🧊 ICE candidate target ${data.to} not connected, dropping`);
     }
@@ -373,13 +401,17 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @SubscribeMessage('end-call')
   handleEndCall(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { to: string; from: string },
+    @MessageBody() data: { to: string },
   ) {
-    if (!data?.to) return;
-    console.log(`📞 end-call: ${data.from} ending call with ${data.to}`);
+    const me = client.data?.userId;
+    if (!me || !data?.to) return;
+    const outgoing = this.calls.delete(callKey(me, data.to));
+    const incoming = this.calls.delete(callKey(data.to, me));
+    if (!outgoing && !incoming) return;
+    console.log(`📞 end-call: ${me} ending call with ${data.to}`);
     const targetSocketId = this.connectedUsers.get(data.to);
     if (targetSocketId) {
-      this.server.to(targetSocketId).emit('call-ended', { from: data.from });
+      this.server.to(targetSocketId).emit('call-ended', { from: me });
     }
   }
 

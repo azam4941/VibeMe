@@ -1,8 +1,8 @@
 /**
- * Voice and video calls are switched OFF unless the environment says CALLS_ENABLED=true.
+ * Voice and video calls are ON unless the environment says CALLS_ENABLED=false.
  *
- * Why off: the app's fallback relay (TURN) server is unreachable, so calls only connect when the two phones can reach each
- * other directly. Turn this on again only after a working TURN service is set up (see the frontend's CallContext).
- * Read at call time (not at start-up) so tests and config changes take effect without a code change.
+ * Known limit: the fallback relay (TURN) server listed in the frontend's CallContext is unreachable, so a call only
+ * connects when the two phones can reach each other directly. Some mobile networks will fail until a working TURN
+ * service replaces it.
  */
-export const callsEnabled = (): boolean => process.env.CALLS_ENABLED === 'true';
+export const callsEnabled = (): boolean => process.env.CALLS_ENABLED !== 'false';

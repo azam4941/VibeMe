@@ -105,6 +105,15 @@ export class ChatService {
   }
 
   /** True when `userId` is one of the two people in the room. */
+  /** Calls are for people who already share a conversation and have not blocked each other (either way). */
+  async canCall(callerId: string, calleeId: string): Promise<boolean> {
+    if (callerId === calleeId) return false;
+    const room = await this.rooms.get(makePairKey(callerId, calleeId));
+    if (!room || room.isBlocked) return false;
+    if (await this.usersService.isBlockedByUser(callerId, calleeId)) return false;
+    return !(await this.usersService.isBlockedByUser(calleeId, callerId));
+  }
+
   async isParticipant(roomId: string, userId: string): Promise<boolean> {
     const room = await this.rooms.get(roomId);
     return !!room && room.participants.includes(userId);
