@@ -412,7 +412,7 @@ const LoginPage = () => {
           )}
 
           <p className="login-terms">
-            Vibloom is for adults aged 18 and over. By continuing you confirm you are 18+ and agree to our <span>Terms of Service</span> and <span>Privacy Policy</span>.
+            Vibloom is for adults aged 18 and over. By continuing you confirm you are 18+ and agree to our <a href="https://vibeme-frontend.onrender.com/terms.html" target="_blank" rel="noreferrer">Terms of Service</a> and <a href="https://vibeme-frontend.onrender.com/privacy.html" target="_blank" rel="noreferrer">Privacy Policy</a>.
           </p>
         </div>
       </div>
@@ -484,7 +484,7 @@ const LoginPage = () => {
           )}
 
           <p className="login-terms">
-            By continuing, you confirm that you are 18 or older and agree to our <span>Terms of Service</span> and <span>Privacy Policy</span>.
+            By continuing, you confirm that you are 18 or older and agree to our <a href="https://vibeme-frontend.onrender.com/terms.html" target="_blank" rel="noreferrer">Terms of Service</a> and <a href="https://vibeme-frontend.onrender.com/privacy.html" target="_blank" rel="noreferrer">Privacy Policy</a>.
           </p>
 
           <div className="login-secure">
