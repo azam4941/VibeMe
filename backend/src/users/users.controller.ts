@@ -48,6 +48,16 @@ export class UsersController {
     return this.usersService.withPhotos(await this.usersService.requestVerification(req.user.userId, dto.idPhotoUrl));
   }
 
+  /**
+   * POST /api/users/me/play-free - called by the Play Store app, which is free. The server cannot prove a request
+   * really comes from that app, so this is only as strong as that trust.
+   */
+  @UseGuards(JwtAuthGuard)
+  @Post('me/play-free')
+  async claimPlayAccess(@Req() req) {
+    return this.usersService.withPhotos(await this.usersService.update(req.user.userId, { freeAccess: true }));
+  }
+
   // ───── User-level block (personal blocklist) ─────
 
   @UseGuards(JwtAuthGuard)

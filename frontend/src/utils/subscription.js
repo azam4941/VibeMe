@@ -5,8 +5,11 @@
 /** Genders that use Vibloom for free. Everyone else needs an active subscription. */
 export const FREE_GENDERS = ['woman'];
 
+/** True inside the Play Store Android app, which is free for everyone (marker set in capacitor.config.json). */
+export const isPlayApp = () => typeof navigator !== 'undefined' && navigator.userAgent.includes('VibloomPlay');
+
 export function needsSubscription(user) {
-  if (!user) return false;
+  if (!user || user.freeAccess || isPlayApp()) return false;
   if (user.isAdmin) return false;
   return !FREE_GENDERS.includes(user.gender);
 }

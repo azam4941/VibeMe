@@ -50,7 +50,7 @@ export function getPlan(planId: string): SubscriptionPlan | undefined {
  */
 export function requiresSubscription(user: any): boolean {
   if (!user) return true;
-  if (user.isAdmin) return false;
+  if (user.isAdmin || user.freeAccess) return false;
   return !FREE_GENDERS.includes(user.gender);
 }
 

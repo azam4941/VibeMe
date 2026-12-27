@@ -59,6 +59,9 @@ export interface User {
   /** Access to paid features lasts until this moment. */
   subscriptionExpiresAt?: Date | null;
 
+  /** Set once the person has used the free Play Store app: they are never asked to subscribe. */
+  freeAccess?: boolean;
+
   // ───── Account Status ─────
   accountStatus: string; // active | paused | deleted
   pausedAt?: Date | null;

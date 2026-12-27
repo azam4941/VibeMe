@@ -425,6 +425,15 @@ export class UsersService {
     photoRefs.push(this.photos.doc(this.photoDocId(userId, 'id')));
     await this.fs.batchDelete(photoRefs);
 
+    // Free the phone number / e-mail and erase them. A banned account keeps them, so deleting cannot lift a ban.
+    if (!user.isBlocked) {
+      const db = this.fs.db;
+      await this.fs.batchDelete([
+        ...(user.phoneNumber ? [db.collection(COLLECTIONS.phoneIndex).doc(sha256(user.phoneNumber))] : []),
+        ...(user.email ? [db.collection(COLLECTIONS.emailIndex).doc(sha256(user.email))] : []),
+      ]);
+    }
+
     // Soft delete: anonymize personal data but keep the record
     await this.update(userId, {
       accountStatus: 'deleted',
@@ -441,6 +450,11 @@ export class UsersService {
       interestedIn: [],
       lookingFor: '',
       currentStatus: 'offline',
+      fcmToken: '',
+      geoLat: FieldValue.delete(),
+      geoLng: FieldValue.delete(),
+      geoUpdatedAt: FieldValue.delete(),
+      ...(!user.isBlocked && { phoneNumber: FieldValue.delete(), email: FieldValue.delete() }),
     });
     return { message: 'Account deleted successfully' };
   }

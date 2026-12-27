@@ -348,6 +348,10 @@ class ApiService {
     return this.request('/users/me/resume', { method: 'PUT' });
   }
 
+  claimPlayAccess() {
+    return this.request('/users/me/play-free', { method: 'POST' });
+  }
+
   deleteAccount() {
     return this.request('/users/me', { method: 'DELETE' });
   }

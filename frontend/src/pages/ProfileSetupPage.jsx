@@ -5,7 +5,7 @@ import { Camera, ArrowLeft, MapPin, AlertCircle, CheckCircle, X, Plus } from 'lu
 import api from '../services/api';
 import DobInput from '../components/DobInput';
 import WelcomeCelebration from '../components/WelcomeCelebration';
-import { welcomeKind } from '../utils/subscription';
+import { welcomeKind, isPlayApp } from '../utils/subscription';
 import {
   GENDER_OPTIONS, INTERESTED_IN_OPTIONS, GOAL_OPTIONS, INTEREST_OPTIONS,
   MAX_PHOTOS, MIN_AGE, MAX_AGE, calculateAge, toDateInputValue, isProfileComplete,
@@ -233,7 +233,9 @@ const ProfileSetupPage = () => {
               <div className="field-hint">
                 {genderLocked
                   ? 'Your gender can’t be changed once it is set.'
-                  : 'Choose carefully: you can’t change this later. Vibloom is free for women; men subscribe to swipe, match and chat.'}
+                  : isPlayApp()
+                    ? 'Choose carefully: you can’t change this later.'
+                    : 'Choose carefully: you can’t change this later. Vibloom is free for women; men subscribe to swipe, match and chat.'}
               </div>
             </div>
 

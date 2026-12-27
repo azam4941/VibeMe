@@ -1,8 +1,20 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
 import socketService from '../services/socket';
+import { isPlayApp } from '../utils/subscription';
 
 const AuthContext = createContext(null);
+
+/** In the free Play app, tell the server before any screen loads, so nothing comes back locked. */
+async function withPlayAccess(user) {
+  if (!isPlayApp() || !user || user.freeAccess) return user;
+  try {
+    return await api.claimPlayAccess();
+  } catch (e) {
+    console.warn('Could not switch on free access:', e?.message || e);
+    return user;
+  }
+}
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(api.getUser());
@@ -30,7 +42,7 @@ export function AuthProvider({ children }) {
       // register is auto-handled by socket on connect
 
       try {
-        const updated = await api.getProfile();
+        const updated = await withPlayAccess(await api.getProfile());
         setUser(updated);
         api.setUser(updated);
       } catch (e) {
@@ -47,8 +59,9 @@ export function AuthProvider({ children }) {
   const login = async (phoneNumber, otp) => {
     const result = await api.verifyOtp(phoneNumber, otp);
     api.setToken(result.token);
-    api.setUser(result.user);
-    setUser(result.user);
+    const signedIn = await withPlayAccess(result.user);
+    api.setUser(signedIn);
+    setUser(signedIn);
     setIsAuthenticated(true);
     
     socketService.connect();
@@ -60,8 +73,9 @@ export function AuthProvider({ children }) {
   const loginWithEmail = async (email, otp) => {
     const result = await api.verifyEmailOtp(email, otp);
     api.setToken(result.token);
-    api.setUser(result.user);
-    setUser(result.user);
+    const signedIn = await withPlayAccess(result.user);
+    api.setUser(signedIn);
+    setUser(signedIn);
     setIsAuthenticated(true);
 
     socketService.connect();
@@ -72,8 +86,9 @@ export function AuthProvider({ children }) {
   const loginWithFirebase = async (idToken) => {
     const result = await api.verifyFirebaseOtp(idToken);
     api.setToken(result.token);
-    api.setUser(result.user);
-    setUser(result.user);
+    const signedIn = await withPlayAccess(result.user);
+    api.setUser(signedIn);
+    setUser(signedIn);
     setIsAuthenticated(true);
     
     socketService.connect();
@@ -85,8 +100,9 @@ export function AuthProvider({ children }) {
   const loginWithGoogle = async (idToken) => {
     const result = await api.verifyGoogle(idToken);
     api.setToken(result.token);
-    api.setUser(result.user);
-    setUser(result.user);
+    const signedIn = await withPlayAccess(result.user);
+    api.setUser(signedIn);
+    setUser(signedIn);
     setIsAuthenticated(true);
 
     socketService.connect();

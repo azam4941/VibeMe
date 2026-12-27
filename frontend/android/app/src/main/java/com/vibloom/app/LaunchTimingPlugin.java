@@ -1,4 +1,4 @@
-package com.azam.rentme;
+package com.vibloom.app;
 
 import android.os.Build;
 import android.os.Process;
