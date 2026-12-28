@@ -156,6 +156,10 @@ const DiscoverPage = () => {
 
   const handleSwipe = async (target, action) => {
     if (locked) { navigate('/subscribe'); return; } // liking and passing are part of the subscription
+    if (action === 'like' && target.isSample) {
+      showAlert('This is a sample profile, not a real person. Pass to see the next one.', 'error');
+      return;
+    }
     setExitDir(action === 'like' ? 1 : -1);
     setDeck((prev) => prev.filter((c) => c._id !== target._id));
     try {

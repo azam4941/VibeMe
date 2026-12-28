@@ -56,6 +56,10 @@ export class MatchingService {
     if (target.accountStatus !== 'active' || target.isBlocked || blockedEitherWay) {
       throw new NotFoundException('User not available');
     }
+    // Nobody is behind a sample profile to like back. Passing is fine: it just leaves the deck.
+    if (action === 'like' && target.isDemoProfile === true) {
+      throw new ForbiddenException('This is a sample profile, not a real person, so it cannot be liked');
+    }
 
     // Write our own decision FIRST and only then read theirs: if both people like each other at the same moment,
     // at least one of the two requests is guaranteed to see the other's like and create the match.

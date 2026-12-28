@@ -78,6 +78,8 @@ const SwipeCard = ({ user, index, totalCards, onSwipe, onClick }) => {
           <div className="deck-lock-chip"><Lock size={13} /> Subscribe to see who</div>
         )}
 
+        {user.isSample && <div className="deck-sample-chip">Sample profile</div>}
+
         <div className="deck-gradient" />
 
         <div className="deck-info">

@@ -265,6 +265,8 @@ export class UsersService {
       profilePhoto: user.profilePhoto,
       photoCount: user.photoCount || (user.profilePhoto ? 1 : 0),
       isVerified: user.isVerified,
+      // Demo profiles are not real people: the app must always say so.
+      isSample: user.isDemoProfile === true,
       currentStatus: user.currentStatus,
       lastActiveAt: user.lastActiveAt,
     };
@@ -292,6 +294,7 @@ export class UsersService {
       profilePhoto: blurred,
       photoCount: blurred ? 1 : 0,
       locked: true,
+      isSample: user.isDemoProfile === true,
     };
   }
 

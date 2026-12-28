@@ -159,6 +159,9 @@ const UserDetailPage = () => {
           <h1>{profile.name}{profile.age ? `, ${profile.age}` : ''}</h1>
           {profile.isVerified && <BadgeCheck size={24} className="pv-verified" />}
         </div>
+        {profile.isSample && (
+          <div className="pv-self-banner" role="note"><Info size={15} /> Sample profile: an example, not a real person</div>
+        )}
         {locked ? (
           <section className="pv-section">
             <h2><Lock size={14} /> Locked</h2>
@@ -212,7 +215,9 @@ const UserDetailPage = () => {
           ) : (
             <>
               <button className="pv-round pass" onClick={() => handleSwipe('pass')} disabled={acting} aria-label="Pass"><X size={28} /></button>
-              <button className="pv-round like" onClick={() => handleSwipe('like')} disabled={acting} aria-label="Like"><Heart size={28} /></button>
+              {!profile.isSample && (
+                <button className="pv-round like" onClick={() => handleSwipe('like')} disabled={acting} aria-label="Like"><Heart size={28} /></button>
+              )}
             </>
           )}
         </div>

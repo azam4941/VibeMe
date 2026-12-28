@@ -130,6 +130,22 @@
   background: rgba(0, 0, 0, 0.25);
 }
 
+/* Made-up demo profile: must be obvious at a glance */
+.deck-sample-chip {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 16px;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  color: #1a0a17;
+  background: #ffd166;
+  z-index: 2;
+}
+
 /* Locked card (no subscription): blurred photo, no swiping, a chip that says why */
 .deck-card.locked { cursor: pointer; }
 .deck-card-wrap:has(.deck-card.locked) { cursor: pointer; }

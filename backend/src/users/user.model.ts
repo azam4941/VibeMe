@@ -48,6 +48,8 @@ export interface User {
 
   // ───── Verification ─────
   isVerified: boolean;
+  /** Set by the seed scripts on made-up profiles. Shown as "Sample profile"; they cannot be liked. */
+  isDemoProfile?: boolean;
   verificationStatus: string; // none | pending | verified | rejected
   isAdmin: boolean;
   isBlocked: boolean;
