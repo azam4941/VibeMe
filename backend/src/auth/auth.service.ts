@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, HttpException, HttpStatus, Logger, Una
 import { JwtService } from '@nestjs/jwt';
 import { UsersService } from '../users/users.service';
 import { UserDoc } from '../users/user.model';
-import { MsGateService, toE164, toStoredPhone } from '../msgate/msgate.service';
+import { MsGateService, SEND_UNCERTAIN, toE164, toStoredPhone } from '../msgate/msgate.service';
 import * as admin from 'firebase-admin';
 import * as path from 'path';
 import * as bcrypt from 'bcryptjs';
@@ -224,12 +224,10 @@ export class AuthService {
   // ───── E-mail code sign-in ─────
 
   /** Step 1: MsGate makes a code and e-mails it. The answer is the same whether or not the address has an account. */
-  async sendEmailOtp(rawEmail: string, clientIp?: string): Promise<{ sent: true; message: string }> {
+  async sendEmailOtp(rawEmail: string, clientIp?: string) {
     const email = rawEmail.trim().toLowerCase();
-    this.enforceOtpRateLimit(email, clientIp);
-    await this.msgate.sendOtp(email, clientIp, 'email');
-    this.recordOtpSend(email);
-    return { sent: true, message: 'Code sent. Check your e-mail.' };
+    const timers = await this.withOtpSlot(email, clientIp, () => this.msgate.sendOtp(email, clientIp, 'email'));
+    return { sent: true, message: 'Code sent. Check your e-mail.', ...timers };
   }
 
   /** Step 2: MsGate checks the code. The same address as a Google sign-in opens the same account. */
@@ -283,14 +281,10 @@ export class AuthService {
    * Phone sign-in, step 1: MsGate makes a code and texts it. This server never sees or stores the code.
    * `clientIp` lets MsGate rate-limit per person as well as per phone number.
    */
-  async sendOtp(phoneNumber: string, clientIp?: string): Promise<{ sent: true; message: string }> {
+  async sendOtp(phoneNumber: string, clientIp?: string) {
     const phone = toE164(phoneNumber);
-    this.enforceOtpRateLimit(phone, clientIp);
-
-    await this.msgate.sendOtp(phone, clientIp);
-    this.recordOtpSend(phone);
-
-    return { sent: true, message: 'OTP sent successfully via SMS' };
+    const timers = await this.withOtpSlot(phone, clientIp, () => this.msgate.sendOtp(phone, clientIp));
+    return { sent: true, message: 'OTP sent successfully via SMS', ...timers };
   }
 
   /** Phone sign-in, step 2: MsGate checks the code. We log the person in as the number MsGate verified. */
@@ -309,7 +303,12 @@ export class AuthService {
     return this.withPasswordToken(await this.completeLogin(user, isNewUser));
   }
 
-  private enforceOtpRateLimit(recipient: string, clientIp?: string): void {
+  /**
+   * Check the limits and take a slot BEFORE calling MsGate, so requests sent at the same moment cannot all get through.
+   * The slot is given back when the send failed, so a MsGate outage does not lock people out; it is kept when the code
+   * may be on its way.
+   */
+  private async withOtpSlot<T>(recipient: string, clientIp: string | undefined, send: () => Promise<T>): Promise<T> {
     const now = Date.now();
     if (clientIp) {
       const asked = (this.otpIpLog.get(clientIp) || []).filter((t) => t > now - 3_600_000);
@@ -318,13 +317,18 @@ export class AuthService {
     }
     const sends = (this.otpSendLog.get(recipient) || []).filter((t) => t > now - 600_000);
     if (sends.length >= 5) this.tooMany('Too many OTP requests. Try again in 10 minutes.');
-  }
-
-  /** Count only codes that were really queued, so a MsGate outage does not lock people out. */
-  private recordOtpSend(recipient: string): void {
-    const now = Date.now();
-    const sends = (this.otpSendLog.get(recipient) || []).filter((t) => t > now - 600_000);
     this.otpSendLog.set(recipient, [...sends, now]);
+
+    try {
+      return await send();
+    } catch (err) {
+      if ((err as any)?.getResponse?.()?.code !== SEND_UNCERTAIN) {
+        const held = this.otpSendLog.get(recipient) || [];
+        const i = held.indexOf(now);
+        if (i >= 0) held.splice(i, 1);
+      }
+      throw err;
+    }
   }
 
   private tooMany(message: string): never {

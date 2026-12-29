@@ -65,6 +65,24 @@ export function toE164(raw: string): string {
 
 export type OtpChannel = 'sms' | 'email';
 
+/** MsGate's own timers for the code it just sent, in seconds. Missing if MsGate did not say. */
+export interface OtpTimers {
+  expiresIn?: number;
+  resendAfter?: number;
+}
+
+/**
+ * What the app is told (`code` in the error answer) when a code could not be sent:
+ * SMS_FALLBACK   nothing was sent and it is not a limit, so the app may use Firebase phone sign-in instead.
+ * SEND_UNCERTAIN the code may or may not be on its way, so nothing else may be sent: the app asks for the code.
+ */
+export const SMS_FALLBACK = 'SMS_FALLBACK';
+export const SEND_UNCERTAIN = 'SEND_UNCERTAIN';
+
+const errorBody = (status: number, message: string, code?: string) =>
+  new HttpException({ statusCode: status, message, ...(code ? { code } : {}) }, status);
+const seconds = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.ceil(v) : undefined);
+
 /** How a phone number is stored on a user: Indian numbers without "+91" (as the Firebase sign-in has always done). */
 export function toStoredPhone(e164: string): string {
   return e164.startsWith('+91') ? e164.slice(3) : e164;
@@ -187,16 +205,18 @@ export class MsGateService {
 
   /**
    * Send a login code to `to` (an E.164 number, or an e-mail address with `channel` "email"). One attempt only, no
-   * retry: /v1/otp/send takes no Idempotency-Key, so a retried send could reach the person twice. Nothing is returned: the code never passes through this server.
+   * retry: /v1/otp/send takes no Idempotency-Key, so a retried send could reach the person twice. Only MsGate's timers
+   * are returned: the code never passes through this server.
    */
-  async sendOtp(to: string, clientIp?: string, channel: OtpChannel = 'sms'): Promise<void> {
+  async sendOtp(to: string, clientIp?: string, channel: OtpChannel = 'sms'): Promise<OtpTimers> {
     this.assertOtpAvailable(channel);
     const request: Record<string, string> = { to, app_name: appName() };
     if (channel === 'email') request.channel = channel; // "sms" is MsGate's default
     const ip = this.usableClientIp(clientIp);
     if (ip) request.client_ip = ip;
     try {
-      await this.post('/v1/otp/send', request);
+      const { data } = await this.post('/v1/otp/send', request);
+      return { expiresIn: seconds(data.expires_in), resendAfter: seconds(data.resend_after) };
     } catch (err) {
       throw this.sendFailure(err, channel);
     }
@@ -233,7 +253,9 @@ export class MsGateService {
   private assertOtpAvailable(channel: OtpChannel): void {
     if (this.configured) return;
     const what = channel === 'sms' ? 'Phone' : 'E-mail';
-    throw new ServiceUnavailableException(`${what} code login is not available right now. Please sign in with Google.`);
+    const message = `${what} code login is not available right now. Please sign in with Google.`;
+    if (channel === 'email') throw new ServiceUnavailableException(message);
+    throw errorBody(HttpStatus.SERVICE_UNAVAILABLE, message, SMS_FALLBACK);
   }
 
   private wrongCodeMessage(reason: string, attemptsLeft: unknown, channel: OtpChannel): string {
@@ -251,13 +273,30 @@ export class MsGateService {
     }
   }
 
+  /**
+   * Only answers that prove nothing was sent, and are not a limit, allow the fallback (503). Limits are 429. Everything
+   * else is 424, not 5xx: app versions already installed fall back to Firebase on any 5xx.
+   */
   private sendFailure(err: unknown, channel: OtpChannel): HttpException {
     this.logFailure(`otp send (${channel})`, err);
     const sms = channel === 'sms';
-    switch (err instanceof MsGateError ? err.code : undefined) {
+    const unavailable = () =>
+      errorBody(
+        HttpStatus.SERVICE_UNAVAILABLE,
+        `${sms ? 'SMS' : 'E-mail'} is temporarily unavailable. Please try again later, or sign in with Google.`,
+        sms ? SMS_FALLBACK : undefined,
+      );
+    const { status, code } = err instanceof MsGateError ? err : { status: -1, code: '' };
+    switch (code) {
       case 'otp_cooldown':
       case 'otp_rate_limited':
+      case 'rate_limited':
         return new HttpException('Please wait a moment, then try again.', HttpStatus.TOO_MANY_REQUESTS);
+      case 'quota_exceeded':
+        return new HttpException(
+          'We cannot send more codes right now. Please try again later, or sign in with Google.',
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
       case 'validation_error':
         return new BadRequestException(
           sms ? 'Enter your phone number with the country code, e.g. +919876543210.' : 'Enter a valid e-mail address.',
@@ -267,14 +306,20 @@ export class MsGateService {
           sms ? 'This number has opted out of text messages.' : 'This address has opted out of our e-mails.',
         );
       case 'channel_unavailable':
-      case 'quota_exceeded':
-        return new ServiceUnavailableException(
-          `${sms ? 'SMS' : 'E-mail'} is temporarily unavailable. Please try again later, or sign in with Google.`,
-        );
-      default:
-        // MsGate or the network down, a bad key...
-        return new BadGatewayException('Could not send the code. Try again later.');
+      case 'unreachable':
+        return unavailable();
     }
+    // A refused key, or a proxy saying MsGate is not there.
+    if ([401, 403, 502, 503].includes(status)) return unavailable();
+    // No answer in time, a broken connection, a server error: MsGate may already have queued the code.
+    if (status === 0 || status >= 500 || (status >= 200 && status < 300)) {
+      return errorBody(
+        424,
+        `We could not confirm that the code was sent. If it arrives, enter it here.`,
+        SEND_UNCERTAIN,
+      );
+    }
+    return errorBody(424, 'Could not send the code. Try again later.');
   }
 
   // ───── the HTTP call ─────
@@ -303,7 +348,10 @@ export class MsGateService {
     } catch (e: any) {
       // Only the error's code is kept: the axios error object carries the request headers, i.e. the key.
       const timedOut = e?.code === 'ECONNABORTED' || e?.code === 'ETIMEDOUT';
-      throw new MsGateError(0, timedOut ? 'timeout' : 'network_error', `no answer (${e?.code ?? 'unknown'})`);
+      // These mean no connection was ever made, so MsGate cannot have received the request.
+      const neverConnected = ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN'].includes(e?.code);
+      const code = timedOut ? 'timeout' : neverConnected ? 'unreachable' : 'network_error';
+      throw new MsGateError(0, code, `no answer (${e?.code ?? 'unknown'})`);
     }
 
     const data = res.data;

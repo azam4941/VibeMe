@@ -1,4 +1,4 @@
-import { Controller, Post, Body, Ip, Headers } from '@nestjs/common';
+import { Controller, Post, Body, Ip, Headers, Logger } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import {
@@ -17,8 +17,17 @@ import {
  * the proxy, and a per-address limit would then be shared by everyone: in that case there is no address.
  */
 function clientAddress(ip: string, forwardedFor?: string): string | undefined {
-  return Number(process.env.TRUST_PROXY_HOPS) > 0 || !forwardedFor ? ip : undefined;
+  if (Number(process.env.TRUST_PROXY_HOPS) > 0 || !forwardedFor) return ip;
+  if (!proxyReported) {
+    proxyReported = true;
+    // Only the count is logged, never an address. It is what TRUST_PROXY_HOPS has to be set to.
+    new Logger('ClientAddress').warn(
+      `TRUST_PROXY_HOPS is not set, so per-address limits are off. X-Forwarded-For has ${forwardedFor.split(',').length} entries.`,
+    );
+  }
+  return undefined;
 }
+let proxyReported = false;
 
 @Controller('auth')
 export class AuthController {

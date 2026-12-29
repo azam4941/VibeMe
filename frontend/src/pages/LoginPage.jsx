@@ -22,9 +22,10 @@ const GoogleLogo = () => (
 const PETAL_PATH = 'M0 0 C-46 -38 -64 -108 -32 -148 C-14 -170 14 -170 32 -148 C64 -108 46 -38 0 0 Z';
 const HEART_PATH = 'M256 420 C120 330 90 250 90 195 C90 140 132 105 180 105 C214 105 242 124 256 152 C270 124 298 105 332 105 C380 105 422 140 422 195 C422 250 392 330 256 420 Z';
 const LEAF_COUNT = 10;
-// How long the code screen counts down before it offers a new code. Display only: MsGate decides how long a code
-// really works (300 s unless its OTP_TTL_SECONDS says otherwise), so a code typed a little late is still accepted.
-const OTP_COUNTDOWN_SECONDS = 120;
+// The server passes on MsGate's code lifetime and resend wait. These are used only when it has none to give
+// (Firebase fallback, or a send that could not be confirmed).
+const DEFAULT_CODE_SECONDS = 120;
+const DEFAULT_RESEND_SECONDS = 30;
 const OTP_LENGTH = 6;
 const MIN_PASSWORD = 8;
 
@@ -76,7 +77,8 @@ const LoginPage = () => {
   // The sign-in a code has just proved, held back until the password is saved.
   const [pending, setPending] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [otpTimer, setOtpTimer] = useState(OTP_COUNTDOWN_SECONDS);
+  const [otpTimer, setOtpTimer] = useState(DEFAULT_CODE_SECONDS);
+  const [resendWait, setResendWait] = useState(0);
   const [authMode, setAuthMode] = useState(null); // 'firebase' | 'backend'
   const [backendOtp, setBackendOtp] = useState(null); // dev-only: OTP from backend response
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -93,11 +95,14 @@ const LoginPage = () => {
 
   useEffect(() => {
     let interval;
-    if (step === 2 && otpTimer > 0) {
-      interval = setInterval(() => setOtpTimer(t => t - 1), 1000);
+    if (step === 2 && (otpTimer > 0 || resendWait > 0)) {
+      interval = setInterval(() => {
+        setOtpTimer(t => Math.max(t - 1, 0));
+        setResendWait(t => Math.max(t - 1, 0));
+      }, 1000);
     }
     return () => clearInterval(interval);
-  }, [step, otpTimer]);
+  }, [step, otpTimer, resendWait]);
 
   // If our server is slow to answer (it sleeps when nobody used it for a while), say so instead of looking frozen.
   useEffect(() => {
@@ -239,6 +244,12 @@ const LoginPage = () => {
     showAlert(mode === 'signup' ? 'You already have an account. Logged in!' : 'Logged in successfully!', 'success');
   };
 
+  const showCodeScreen = (sent) => {
+    setStep(2);
+    setOtpTimer(sent?.expiresIn || DEFAULT_CODE_SECONDS);
+    setResendWait(sent?.resendAfter || DEFAULT_RESEND_SECONDS);
+  };
+
   // E-mail sign-in: the code is made, sent and checked by MsGate through our server. There is no fallback.
   const sendEmailCode = async () => {
     const address = email.trim();
@@ -251,9 +262,14 @@ const LoginPage = () => {
       const res = await withServerWait(() => api.sendEmailOtp(address));
       setAuthMode('backend');
       showAlert(res.message || 'Code sent. Check your e-mail.', 'success');
-      setStep(2);
-      setOtpTimer(OTP_COUNTDOWN_SECONDS);
+      showCodeScreen(res);
     } catch (err) {
+      if (err.code === 'SEND_UNCERTAIN') {
+        setAuthMode('backend');
+        showCodeScreen();
+        showAlert(err.message, 'warning');
+        return;
+      }
       showAlert(err.message || 'Could not send the code. Please try again.', 'error');
     } finally {
       setLoading(false);
@@ -261,10 +277,9 @@ const LoginPage = () => {
   };
 
   // Phone sign-in. MsGate first: our server asks MsGate to make the 6-digit code and text it, and MsGate checks it later
-  // (this app never makes or sees a code). Firebase phone auth is only the fallback for when MsGate / our server cannot
-  // send right now (HTTP 5xx, or no answer at all). A refusal about the person or the number - wait a moment, bad
-  // number, opted out, too many requests (4xx) - is shown as it is: falling back would text them anyway and get around
-  // the limit.
+  // (this app never makes or sees a code). Firebase phone auth is only the fallback for when our server says it is safe
+  // (SMS_FALLBACK: nothing was sent, and no limit refused it). A limit or a refusal is shown as it is, and after an
+  // unconfirmed send (SEND_UNCERTAIN) we ask for the code instead of sending a second one.
   const handleSendOtp = async (e) => {
     if (e) e.preventDefault();
     if (method === 'email') {
@@ -290,18 +305,23 @@ const LoginPage = () => {
       }
 
       showAlert(res.message || 'OTP sent successfully!', 'success');
-      setStep(2);
-      setOtpTimer(OTP_COUNTDOWN_SECONDS);
+      showCodeScreen(res);
       setLoading(false);
       return;
     } catch (backendErr) {
-      const cannotSendNow = !backendErr.status || backendErr.status >= 500;
-      if (!cannotSendNow) {
+      if (backendErr.code === 'SEND_UNCERTAIN') {
+        setAuthMode('backend');
+        showCodeScreen();
+        showAlert(backendErr.message, 'warning');
+        setLoading(false);
+        return;
+      }
+      if (backendErr.code !== 'SMS_FALLBACK') {
         showAlert(backendErr.message || 'Failed to send OTP. Please try again.', 'error');
         setLoading(false);
         return;
       }
-      console.warn('MsGate OTP unavailable, falling back to Firebase phone auth:', backendErr.status || backendErr.message);
+      console.warn('MsGate OTP unavailable, falling back to Firebase phone auth:', backendErr.status);
     }
 
     // ─── Attempt 2 (fallback): Firebase Phone Auth ───
@@ -314,8 +334,7 @@ const LoginPage = () => {
       setAuthMode('firebase');
 
       showAlert('OTP sent successfully!', 'success');
-      setStep(2);
-      setOtpTimer(OTP_COUNTDOWN_SECONDS);
+      showCodeScreen();
     } catch (firebaseErr) {
       console.error('Firebase phone auth also failed:', firebaseErr.code || firebaseErr.message);
       // Clean up reCAPTCHA so it doesn't interfere
@@ -703,7 +722,10 @@ const LoginPage = () => {
         )}
 
         <p className="otp-resend">
-          Didn't get it? <button type="button" className="otp-resend-btn" onClick={() => { setOtp(['', '', '', '', '', '']); handleSendOtp(); }}>Send a new code</button>
+          Didn't get it?{' '}
+          <button type="button" className="otp-resend-btn" disabled={loading || resendWait > 0} onClick={() => { setOtp(['', '', '', '', '', '']); handleSendOtp(); }}>
+            {resendWait > 0 ? `Send a new code in ${resendWait}s` : 'Send a new code'}
+          </button>
         </p>
 
         <div className="otp-note">

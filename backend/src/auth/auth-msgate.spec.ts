@@ -175,15 +175,60 @@ describe('phone login: the code is made and checked by MsGate', () => {
     assert.equal(calls[0].body.to, '+919876543210');
     assert.equal(calls[0].body.app_name, 'Vibloom');
     assert.equal('client_ip' in calls[0].body, false); // TRUST_PROXY_HOPS is unset
-    assert.deepEqual(Object.keys(out), ['sent', 'message']);
+    assert.deepEqual(Object.keys(out), ['sent', 'message', 'expiresIn', 'resendAfter']);
+    assert.deepEqual([out.expiresIn, out.resendAfter], [300, 30]); // MsGate's timers, passed on
     assert.ok(!JSON.stringify(out).match(/\d{6}/), 'no code in the answer');
   });
 
   it('send: no retry when MsGate fails (a retry could text the person twice)', async () => {
     const { auth } = build();
     answers = [msgGateError(503, 'unavailable'), ok202];
-    await assert.rejects(() => auth.sendOtp('9876543210'), (e: any) => e.getStatus() === 502);
+    await assert.rejects(() => auth.sendOtp('9876543210'), (e: any) => e.getResponse().code === 'SMS_FALLBACK');
     assert.equal(calls.length, 1);
+  });
+
+  it('send: the app may fall back to Firebase only when nothing was sent and no limit refused it', async () => {
+    const { auth } = build();
+    const noAnswer = (code: string) => Object.assign(new Error('x'), { code });
+    const cases: Array<[any, number, string | undefined]> = [
+      [msgGateError(422, 'channel_unavailable'), 503, 'SMS_FALLBACK'],
+      [msgGateError(401, 'unauthorized'), 503, 'SMS_FALLBACK'],
+      [noAnswer('ECONNREFUSED'), 503, 'SMS_FALLBACK'],
+      [msgGateError(429, 'quota_exceeded'), 429, undefined],
+      [msgGateError(429, 'rate_limited'), 429, undefined],
+      [msgGateError(429, 'otp_rate_limited'), 429, undefined],
+      [msgGateError(422, 'recipient_suppressed'), 400, undefined],
+      [msgGateError(422, 'something_new'), 424, undefined],
+      [noAnswer('ECONNABORTED'), 424, 'SEND_UNCERTAIN'],
+      [noAnswer('ECONNRESET'), 424, 'SEND_UNCERTAIN'],
+      [msgGateError(500, 'internal'), 424, 'SEND_UNCERTAIN'],
+    ];
+    for (const [i, [answer, status, code]] of cases.entries()) {
+      answers = [answer];
+      await assert.rejects(
+        () => auth.sendOtp(`98765432${10 + i}`),
+        (e: any) => e.getStatus() === status && e.getResponse().code === code,
+        `case ${i}`,
+      );
+    }
+    assert.equal(calls.length, cases.length);
+  });
+
+  it('send: requests made at the same moment cannot pass the per-number limit', async () => {
+    const { auth } = build();
+    const results = await Promise.allSettled(Array.from({ length: 8 }, () => auth.sendOtp('9876543210')));
+    assert.equal(results.filter((r) => r.status === 'fulfilled').length, 5);
+    assert.equal(calls.length, 5);
+  });
+
+  it('send: a failed send gives its slot back, an unconfirmed one keeps it', async () => {
+    const { auth } = build();
+    answers = Array.from({ length: 6 }, () => msgGateError(422, 'channel_unavailable'));
+    for (let i = 0; i < 6; i++) await assert.rejects(() => auth.sendOtp('9876543210'), (e: any) => e.getStatus() === 503);
+    answers = Array.from({ length: 5 }, () => msgGateError(500, 'internal'));
+    for (let i = 0; i < 5; i++) await assert.rejects(() => auth.sendOtp('9876543210'), (e: any) => e.getStatus() === 424);
+    await assert.rejects(() => auth.sendOtp('9876543210'), (e: any) => e.getStatus() === 429);
+    assert.equal(calls.length, 11);
   });
 
   it('send: cooldown -> 429, bad number -> 400', async () => {
@@ -246,12 +291,12 @@ describe('e-mail code login', () => {
     assert.equal(calls.length, 1);
     assert.equal(calls[0].url, 'https://msgate.test/v1/otp/send');
     assert.deepEqual(calls[0].body, { to: 'rani@example.com', app_name: 'Vibloom', channel: 'email' });
-    assert.deepEqual(Object.keys(out), ['sent', 'message']);
+    assert.deepEqual(Object.keys(JSON.parse(JSON.stringify(out))), ['sent', 'message']);
   });
 
   it('send: mailbox not connected or daily cap -> 503, anything else -> 502, never retried', async () => {
     const { auth } = build();
-    for (const [code, status] of [['channel_unavailable', 503], ['quota_exceeded', 503], ['boom', 502]] as const) {
+    for (const [code, status] of [['channel_unavailable', 503], ['quota_exceeded', 429], ['boom', 424]] as const) {
       answers = [msgGateError(422, code)];
       await assert.rejects(() => auth.sendEmailOtp('rani@example.com'), (e: any) => e.getStatus() === status);
     }
